@@ -31,7 +31,33 @@ public sealed class NexusApiFactory : WebApplicationFactory<Program>, IAsyncLife
 
     public static string SigningKey { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
+    public string AttachmentFolder { get; } = Directory.CreateTempSubdirectory("nexus-test-").FullName;
+
     public static string RedisConnectionString => Require("Redis");
+
+    /// <summary>
+    /// The base class records every client and derived host in a plain list. Tests run in parallel, and two
+    /// additions at the same moment break it, which shows only when the run ends.
+    /// </summary>
+    internal static Lock Registration { get; } = new();
+
+    public new HttpClient CreateClient() => CreateClient(ClientOptions);
+
+    public new HttpClient CreateClient(WebApplicationFactoryClientOptions options)
+    {
+        lock (Registration)
+        {
+            return base.CreateClient(options);
+        }
+    }
+
+    public new WebApplicationFactory<Program> WithWebHostBuilder(Action<IWebHostBuilder> configuration)
+    {
+        lock (Registration)
+        {
+            return base.WithWebHostBuilder(configuration);
+        }
+    }
 
     public async ValueTask InitializeAsync()
     {
@@ -48,6 +74,7 @@ public sealed class NexusApiFactory : WebApplicationFactory<Program>, IAsyncLife
         }
 
         await base.DisposeAsync();
+        Directory.Delete(AttachmentFolder, recursive: true);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -56,6 +83,7 @@ public sealed class NexusApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("ConnectionStrings:Database", DatabaseConnectionString);
         builder.UseSetting("ConnectionStrings:Redis", RedisConnectionString);
         builder.UseSetting("Auth:SigningKey", SigningKey);
+        builder.UseSetting("FileStorage:RootPath", AttachmentFolder);
 
         // Every test shares one address, so the limit is raised here and has a test of its own.
         builder.UseSetting("RateLimiting:CredentialAttemptsPerMinute", "100000");

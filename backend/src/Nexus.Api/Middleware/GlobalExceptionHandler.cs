@@ -53,6 +53,18 @@ public sealed partial class GlobalExceptionHandler(
             Status = StatusCodes.Status400BadRequest,
         },
 
+        // The wording is added where problem details are written, because unknown addresses need it as well.
+        NotFoundException => new ProblemDetails { Status = StatusCodes.Status404NotFound },
+
+        AccessDeniedException denied => Problem(
+            StatusCodes.Status403Forbidden, "You do not have access to this", denied.Message, "auth.forbidden"),
+
+        IdempotencyException idempotency => Problem(
+            idempotency.IsInProgress ? StatusCodes.Status409Conflict : StatusCodes.Status422UnprocessableEntity,
+            "The request could not be repeated",
+            idempotency.Message,
+            idempotency.Code),
+
         DbUpdateConcurrencyException => Problem(
             StatusCodes.Status409Conflict,
             "The record was changed by someone else",

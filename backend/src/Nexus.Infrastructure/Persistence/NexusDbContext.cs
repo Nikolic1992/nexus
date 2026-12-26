@@ -18,13 +18,41 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options)
 
     public const string MigrationsHistoryTable = "__ef_migrations_history";
 
+    public const string TicketNumberSequence = "ticket_numbers";
+
     public DbSet<Organization> Organizations => Set<Organization>();
 
     public DbSet<Department> Departments => Set<Department>();
 
+    public DbSet<Team> Teams => Set<Team>();
+
+    public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+
+    public DbSet<TicketCategory> TicketCategories => Set<TicketCategory>();
+
+    public DbSet<TicketComment> TicketComments => Set<TicketComment>();
+
+    public DbSet<TicketAttachment> TicketAttachments => Set<TicketAttachment>();
+
+    public DbSet<TicketHistoryEntry> TicketHistory => Set<TicketHistoryEntry>();
+
+    public DbSet<TicketAssignment> TicketAssignments => Set<TicketAssignment>();
+
+    public DbSet<TicketWatcher> TicketWatchers => Set<TicketWatcher>();
+
+    public DbSet<RelatedTicket> RelatedTickets => Set<RelatedTicket>();
+
+    public DbSet<Tag> Tags => Set<Tag>();
+
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
     public Task<T> ExecuteInTransactionAsync<T>(
         Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken) =>
@@ -43,6 +71,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options)
     {
         base.OnModelCreating(builder);
         builder.HasDefaultSchema(Schema);
+        builder.HasSequence<long>(TicketNumberSequence);
 
         // External logins, two-factor tokens and per-user claims are not used. Permissions have their own
         // table, so role claims are not needed either.

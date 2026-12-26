@@ -17,11 +17,7 @@ internal sealed class BrowserClient(WebApplicationFactory<Program> host) : IDisp
     public const string Password = "correct horse battery";
     public const string CookieName = "nexus_refresh";
 
-    private readonly HttpClient http = host.CreateClient(new WebApplicationFactoryClientOptions
-    {
-        BaseAddress = new Uri("https://localhost"),
-        HandleCookies = false,
-    });
+    private readonly HttpClient http = Connect(host);
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -37,7 +33,7 @@ internal sealed class BrowserClient(WebApplicationFactory<Program> host) : IDisp
         HttpMethod method, string path, object? body = null, Action<HttpRequestMessage>? configure = null)
     {
         using var request = new HttpRequestMessage(method, path);
-        request.Content = body is null ? null : JsonContent.Create(body);
+        request.Content = body as HttpContent ?? (body is null ? null : JsonContent.Create(body, options: TestJson.Options));
 
         if (AccessToken is not null)
         {
@@ -59,6 +55,26 @@ internal sealed class BrowserClient(WebApplicationFactory<Program> host) : IDisp
     {
         using var response = await SendAsync(HttpMethod.Get, path);
         return response.StatusCode;
+    }
+
+    /// <summary>Sends a request that has to succeed, and reads the answer.</summary>
+    public async Task<T> SendAsync<T>(HttpMethod method, string path, object? body = null)
+    {
+        using var response = await SendAsync(method, path, body);
+        Assert.True(response.IsSuccessStatusCode, $"{method} {path}: {response.StatusCode} {await response.Content.ReadAsStringAsync(Cancellation)}");
+        var result = await response.Content.ReadFromJsonAsync<T>(TestJson.Options, Cancellation);
+        Assert.NotNull(result);
+        return result;
+    }
+
+    public Task<T> GetAsync<T>(string path) => SendAsync<T>(HttpMethod.Get, path);
+
+    /// <summary>Sends a request that has to fail with this status, and returns the problem details.</summary>
+    public async Task<JsonElement> RefusedAsync(HttpStatusCode expected, HttpMethod method, string path, object? body = null)
+    {
+        using var response = await SendAsync(method, path, body);
+        Assert.True(expected == response.StatusCode, $"{method} {path}: expected {expected}, got {response.StatusCode} {await response.Content.ReadAsStringAsync(Cancellation)}");
+        return await ProblemAsync(response);
     }
 
     /// <summary>Registers a new Requester and keeps its tokens.</summary>
@@ -104,6 +120,18 @@ internal sealed class BrowserClient(WebApplicationFactory<Program> host) : IDisp
     {
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         return await response.Content.ReadFromJsonAsync<JsonElement>(Cancellation);
+    }
+
+    private static HttpClient Connect(WebApplicationFactory<Program> host)
+    {
+        lock (NexusApiFactory.Registration)
+        {
+            return host.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost"),
+                HandleCookies = false,
+            });
+        }
     }
 
     private static string CookieValue(HttpResponseMessage response) => SetCookie(response).Split(';')[0].Split('=', 2)[1];

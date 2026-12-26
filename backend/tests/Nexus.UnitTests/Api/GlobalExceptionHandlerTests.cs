@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Api.Middleware;
+using Nexus.Application.Common;
 using Nexus.Domain.Exceptions;
 
 namespace Nexus.UnitTests.Api;
@@ -24,6 +25,17 @@ public sealed class GlobalExceptionHandlerTests
 
         Assert.Equal(StatusCodes.Status409Conflict, problem.Status);
         Assert.Equal("concurrency.conflict", problem.Extensions["code"]);
+    }
+
+    [Theory]
+    [InlineData(true, StatusCodes.Status409Conflict)]
+    [InlineData(false, StatusCodes.Status422UnprocessableEntity)]
+    public void A_misused_idempotency_key_is_told_apart_from_one_in_use(bool isInProgress, int status)
+    {
+        var problem = GlobalExceptionHandler.Describe(new IdempotencyException("idempotency.x", "Explanation", isInProgress));
+
+        Assert.Equal(status, problem.Status);
+        Assert.Equal("idempotency.x", problem.Extensions["code"]);
     }
 
     [Fact]

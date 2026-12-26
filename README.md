@@ -4,7 +4,7 @@
 
 NEXUS is an enterprise service management and ticketing platform for IT, HR, Finance, Operations and Customer Support teams.
 
-> **Status: Phase 2 of 9 complete.** Accounts, sessions, roles and permissions work end to end. Tickets are not built yet. See the [roadmap](docs/roadmap.md).
+> **Status: Phase 3 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The dashboard, SLA and notifications are not built yet. See the [roadmap](docs/roadmap.md).
 
 ## Stack
 
@@ -54,6 +54,8 @@ npm run dev --prefix frontend
 | `agent@nexus.example` | Agent |
 | `requester@nexus.example` | Requester |
 
+The agent and the manager work in IT Support; the administrators see every department. `--seed` also adds a few colleagues in other departments and about 30 example tickets, once. It never adds demonstration data without a demo password.
+
 You can also register, which creates a Requester. Safari refuses the sign-in cookie on `http://localhost`; use Chrome, Edge or Firefox for local development.
 
 ### After updating the code
@@ -93,13 +95,14 @@ Integration tests create a uniquely named database on the configured server and 
 
 ## Configuration
 
-The API needs three settings and refuses to start without them. Development reads them from .NET user secrets; everywhere else, use environment variables.
+The API refuses to start without these settings. Development reads them from .NET user secrets; everywhere else, use environment variables.
 
 | Setting | Environment variable |
 | --- | --- |
 | `ConnectionStrings:Database` | `ConnectionStrings__Database` |
 | `ConnectionStrings:Redis` | `ConnectionStrings__Redis` |
 | `Auth:SigningKey`, Base64 of at least 32 random bytes | `Auth__SigningKey` |
+| `FileStorage:RootPath`, absolute path of the folder for attachments. Optional in Development | `FileStorage__RootPath` |
 
 | Optional setting | Purpose |
 | --- | --- |
@@ -107,6 +110,8 @@ The API needs three settings and refuses to start without them. Development read
 | `Seed__DemoPassword` | Creates the demonstration accounts. Leave it unset when hosting |
 | `ReverseProxy__TrustedAddresses__0` | Address of your reverse proxy. Without it, all users behind the proxy share one sign-in rate limit |
 | `RateLimiting__CredentialAttemptsPerMinute` | Password attempts per IP address, 30 by default |
+
+Without `FileStorage:RootPath`, Development stores attachments in `%LOCALAPPDATA%\nexus-dev\attachments`. When hosting, the folder must survive restarts and be backed up ([ADR 0008](docs/adr/0008-attachment-storage.md)).
 
 When hosting, serve the site over HTTPS with the web app and `/api` on one host name, and have the proxy pass on the original `Host` header.
 
@@ -116,7 +121,7 @@ Set `NEXUS_API_URL` to point the Vite proxy at an API other than `http://localho
 
 1. Create a project and open **Connect**. Use the **session pooler** string (port 5432). The transaction pooler (port 6543) breaks prepared statements and session state.
 2. Download the CA certificate from the database settings, and connect with `SSL Mode=VerifyFull;Root Certificate=<path>`.
-3. Set `ConnectionStrings__Database`, `Auth__SigningKey` and the two `Seed__Admin…` variables, then run the API once with `--migrate --seed`.
+3. Set `ConnectionStrings__Database`, `Auth__SigningKey`, `FileStorage__RootPath` and the two `Seed__Admin…` variables, then run the API once with `--migrate --seed`.
 4. Leave the `nexus` schema out of **Exposed schemas** in the Data API settings. [ADR 0002](docs/adr/0002-supabase-as-postgresql.md) explains why.
 
 NEXUS does not use Supabase Auth or the Supabase client libraries.

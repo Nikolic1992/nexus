@@ -34,12 +34,12 @@ public sealed class DatabaseSchemaTests(NexusApiFactory factory) : IAsyncDisposa
     [Fact]
     public async Task Seeding_twice_adds_nothing()
     {
-        var before = await Db.Departments.CountAsync(Cancellation);
+        var before = await CountSeededAsync();
 
         await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(Cancellation);
 
-        Assert.Equal(5, before);
-        Assert.Equal(before, await Db.Departments.CountAsync(Cancellation));
+        Assert.Equal((5, 9, 17), before);
+        Assert.Equal(before, await CountSeededAsync());
     }
 
     [Fact]
@@ -63,6 +63,29 @@ public sealed class DatabaseSchemaTests(NexusApiFactory factory) : IAsyncDisposa
 
         // PostgreSQL reports ON DELETE RESTRICT as 23001, distinct from an ordinary 23503.
         Assert.Contains(exception.SqlState, new[] { PostgresErrorCodes.RestrictViolation, PostgresErrorCodes.ForeignKeyViolation });
+    }
+
+    [Fact]
+    public async Task A_pair_of_related_tickets_has_one_row_and_no_ticket_is_related_to_itself()
+    {
+        var id = Guid.NewGuid();
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() => Db.Database.ExecuteSqlAsync(
+            $"INSERT INTO nexus.related_tickets (ticket_id, related_ticket_id) VALUES ({id}, {id})", Cancellation));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+    }
+
+    private async Task<(int Departments, int Teams, int Categories)> CountSeededAsync()
+    {
+        // Other tests add organisations of their own at the same time.
+        var organizationId = await SeededOrganizationIdAsync();
+        var departments = Db.Departments.Where(d => d.OrganizationId == organizationId).Select(d => d.Id);
+
+        return (
+            await departments.CountAsync(Cancellation),
+            await Db.Teams.CountAsync(t => departments.Contains(t.DepartmentId), Cancellation),
+            await Db.TicketCategories.CountAsync(c => departments.Contains(c.DepartmentId), Cancellation));
     }
 
     private Task<Guid> SeededOrganizationIdAsync() => Db.Organizations

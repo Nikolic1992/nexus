@@ -1,30 +1,44 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Nexus.Application.Features.Directory;
 using Nexus.Application.Identity;
 using Nexus.Domain.Entities;
 
 namespace Nexus.Infrastructure.Persistence;
 
 /// <summary>
-/// Inserts the default organisation, departments, roles and any configured accounts.
+/// Inserts the default organisation with its departments, teams and categories, the roles, and any
+/// configured accounts. Demonstration data comes only with the demonstration accounts.
 /// Safe to run repeatedly: existing rows are left as they are.
 /// </summary>
 public sealed class DatabaseSeeder(
     NexusDbContext dbContext,
     UserManager<ApplicationUser> userManager,
     RoleManager<ApplicationRole> roleManager,
+    DemoDataSeeder demoData,
+    ReferenceDataReader referenceData,
     IOptions<SeedOptions> options)
 {
     public const string OrganizationSlug = "nexus-demo";
 
-    private static readonly (string Key, string Name, string Description)[] Departments =
+    private static readonly DefaultDepartment[] Departments =
     [
-        ("IT", "IT Support", "Devices, access, software and infrastructure."),
-        ("HR", "Human Resources", "Onboarding, leave, contracts and employee relations."),
-        ("FIN", "Finance", "Invoices, expenses, payroll and procurement."),
-        ("OPS", "Operations", "Facilities, logistics and business continuity."),
-        ("CS", "Customer Support", "Questions and issues raised by external customers."),
+        new("IT", "IT Support", "Devices, access, software and infrastructure.",
+            ["Service Desk", "Infrastructure"],
+            ["Access and accounts", "Hardware", "Network and VPN", "Software"]),
+        new("HR", "Human Resources", "Onboarding, leave, contracts and employee relations.",
+            ["People Operations", "Recruiting"],
+            ["Contracts", "Leave", "Onboarding"]),
+        new("FIN", "Finance", "Invoices, expenses, payroll and procurement.",
+            ["Accounts Payable", "Payroll"],
+            ["Expenses", "Invoices", "Payroll", "Procurement"]),
+        new("OPS", "Operations", "Facilities, logistics and business continuity.",
+            ["Facilities", "Logistics"],
+            ["Facilities", "Logistics", "Supplies"]),
+        new("CS", "Customer Support", "Questions and issues raised by external customers.",
+            ["Customer Care"],
+            ["Account question", "Complaint", "Order issue"]),
     ];
 
     // ".example" is reserved, so these addresses can never belong to anyone.
@@ -35,6 +49,14 @@ public sealed class DatabaseSeeder(
         ("manager@nexus.example", "Marta Kowalska", Roles.Manager),
         ("agent@nexus.example", "Ravi Menon", Roles.Agent),
         ("requester@nexus.example", "Elena Petrova", Roles.Requester),
+        ("tomas.novak@nexus.example", "Tomas Novak", Roles.Agent),
+        ("ingrid.solberg@nexus.example", "Ingrid Solberg", Roles.Agent),
+        ("leila.haddad@nexus.example", "Leila Haddad", Roles.Agent),
+        ("jonas.weber@nexus.example", "Jonas Weber", Roles.Agent),
+        ("priya.nair@nexus.example", "Priya Nair", Roles.Agent),
+        ("marcus.reid@nexus.example", "Marcus Reid", Roles.Requester),
+        ("hannah.fischer@nexus.example", "Hannah Fischer", Roles.Requester),
+        ("owen.clarke@nexus.example", "Owen Clarke", Roles.Requester),
     ];
 
     public async Task SeedAsync(CancellationToken cancellationToken)
@@ -49,11 +71,18 @@ public sealed class DatabaseSeeder(
 
         if (options.Value.DemoPassword is { Length: > 0 } demoPassword)
         {
+            var people = new Dictionary<string, Guid>();
+
             foreach (var (address, name, role) in DemoUsers)
             {
-                await SeedUserAsync(organizationId, address, name, role, demoPassword);
+                people[address.Split('@')[0]] = await SeedUserAsync(organizationId, address, name, role, demoPassword);
             }
+
+            await demoData.SeedAsync(organizationId, people, cancellationToken);
         }
+
+        // A running API would otherwise offer the old choices for up to ten minutes.
+        await referenceData.ForgetAsync(organizationId, cancellationToken);
     }
 
     private async Task<Guid> SeedOrganizationAsync(CancellationToken cancellationToken)
@@ -67,18 +96,42 @@ public sealed class DatabaseSeeder(
             dbContext.Organizations.Add(organization);
         }
 
-        var existingKeys = await dbContext.Departments
-            .Where(d => d.OrganizationId == organization.Id)
-            .Select(d => d.Key)
-            .ToListAsync(cancellationToken);
-
-        foreach (var (key, name, description) in Departments.Where(d => !existingKeys.Contains(d.Key)))
-        {
-            dbContext.Departments.Add(Department.Create(organization.Id, key, name, description));
-        }
-
+        await SeedDepartmentsAsync(organization.Id, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return organization.Id;
+    }
+
+    /// <summary>
+    /// A department that already has teams or categories keeps exactly those, so nothing an administrator
+    /// renamed or removed comes back.
+    /// </summary>
+    private async Task SeedDepartmentsAsync(Guid organizationId, CancellationToken cancellationToken)
+    {
+        var existing = await dbContext.Departments
+            .Where(d => d.OrganizationId == organizationId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var defaults in Departments)
+        {
+            var department = existing.Find(d => d.Key == defaults.Key);
+
+            if (department is null)
+            {
+                department = Department.Create(organizationId, defaults.Key, defaults.Name, defaults.Description);
+                dbContext.Departments.Add(department);
+            }
+
+            if (!await dbContext.Teams.AnyAsync(t => t.DepartmentId == department.Id, cancellationToken))
+            {
+                dbContext.Teams.AddRange(defaults.Teams.Select(name => Team.Create(department.Id, name)));
+            }
+
+            if (!await dbContext.TicketCategories.AnyAsync(c => c.DepartmentId == department.Id, cancellationToken))
+            {
+                dbContext.TicketCategories.AddRange(
+                    defaults.Categories.Select(name => TicketCategory.Create(department.Id, name)));
+            }
+        }
     }
 
     private async Task SeedRolesAsync(CancellationToken cancellationToken)
@@ -111,7 +164,7 @@ public sealed class DatabaseSeeder(
         }
     }
 
-    private async Task SeedUserAsync(Guid organizationId, string email, string name, string role, string password)
+    private async Task<Guid> SeedUserAsync(Guid organizationId, string email, string name, string role, string password)
     {
         var user = await userManager.FindByEmailAsync(email);
 
@@ -121,6 +174,8 @@ public sealed class DatabaseSeeder(
             Ensure(await userManager.CreateAsync(user, password), $"create {email}");
             Ensure(await userManager.AddToRoleAsync(user, role), $"give {email} the {role} role");
         }
+
+        return user.Id;
     }
 
     private static void Ensure(IdentityResult result, string action)
@@ -131,4 +186,6 @@ public sealed class DatabaseSeeder(
                 $"Could not {action}: {string.Join(" ", result.Errors.Select(e => e.Description))}");
         }
     }
+
+    private sealed record DefaultDepartment(string Key, string Name, string Description, string[] Teams, string[] Categories);
 }

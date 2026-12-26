@@ -1,4 +1,4 @@
-import { ActivityIcon, type LucideIcon, SwatchBookIcon } from 'lucide-react';
+import { ActivityIcon, type LucideIcon, SwatchBookIcon, TicketIcon } from 'lucide-react';
 
 export interface NavigationItem {
   label: string;
@@ -13,6 +13,10 @@ export interface NavigationSection {
 
 /** Each destination is added together with its page, so the sidebar never offers a dead end. */
 export const navigation: NavigationSection[] = [
+  {
+    label: 'Support',
+    items: [{ label: 'Tickets', to: '/tickets', icon: TicketIcon }],
+  },
   {
     label: 'Administration',
     items: [{ label: 'System status', to: '/system/status', icon: ActivityIcon }],

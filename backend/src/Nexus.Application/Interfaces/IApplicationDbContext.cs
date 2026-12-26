@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Identity;
 using Nexus.Domain.Entities;
@@ -14,7 +15,31 @@ public interface IApplicationDbContext
 
     DbSet<Department> Departments { get; }
 
+    DbSet<Team> Teams { get; }
+
+    DbSet<TeamMember> TeamMembers { get; }
+
     DbSet<ApplicationUser> Users { get; }
+
+    DbSet<IdentityUserRole<Guid>> UserRoles { get; }
+
+    DbSet<RolePermission> RolePermissions { get; }
+
+    DbSet<Ticket> Tickets { get; }
+
+    DbSet<TicketCategory> TicketCategories { get; }
+
+    DbSet<TicketComment> TicketComments { get; }
+
+    DbSet<TicketAttachment> TicketAttachments { get; }
+
+    DbSet<TicketHistoryEntry> TicketHistory { get; }
+
+    DbSet<TicketWatcher> TicketWatchers { get; }
+
+    DbSet<RelatedTicket> RelatedTickets { get; }
+
+    DbSet<Tag> Tags { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 

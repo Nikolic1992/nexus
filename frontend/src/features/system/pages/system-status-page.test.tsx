@@ -17,13 +17,12 @@ function statusBody(status: HealthStatus, cache: HealthStatus = status) {
 }
 
 describe('System status page', () => {
-  it('is where the start address leads, and makes one request for route loader and page together', async () => {
+  it('makes one request for route loader and page together', async () => {
     const fetchStub = stubFetch(signedIn(() => Response.json(statusBody('Healthy'))));
 
-    const { router } = renderApp('/');
+    renderApp('/system/status');
 
     expect(await screen.findByRole('heading', { name: 'All systems operational' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/system/status');
     expect(fetchStub.mock.calls.filter(([url]) => url.endsWith('/system/status'))).toHaveLength(1);
     expect(screen.getByText('API version 1.4.2')).toBeInTheDocument();
   });

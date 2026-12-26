@@ -1,6 +1,6 @@
 # Database design
 
-PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema. `organizations`, `departments`, `users`, `roles`, `user_roles`, `role_permissions` and `refresh_tokens` exist. The rest is the target design.
+PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema. The tables for accounts and tickets exist, together with `outbox_messages` and `idempotency_records`. SLA, workflow, notifications, saved views and `audit_log` are the target design.
 
 ## Conventions
 
@@ -50,7 +50,10 @@ erDiagram
     uuid team_id FK
     uuid assignee_id FK
     uuid requester_id FK
+    uuid category_id FK
     timestamptz due_at
+    timestamptz resolved_at
+    timestamptz closed_at
     int version "concurrency token"
     timestamptz deleted_at
   }
@@ -113,7 +116,6 @@ erDiagram
     uuid user_id PK
     text key PK
     bytea request_hash
-    int response_status
     jsonb response_body
     timestamptz expires_at
   }
@@ -134,20 +136,29 @@ erDiagram
 
 - **User, role, user role.** These are ASP.NET Core Identity's own tables, not a second set beside them. Its tables for claims, external logins and two-factor tokens are left out until something needs them. Email addresses are unique across organisations, because the sign-in form asks for nothing else. Permissions are constants in code, because each one guards a specific endpoint; `role_permission` stores which role has which.
 - **Refresh token.** Used rows stay until the session's absolute end, because recognising a replay needs them. Signing in deletes the user's expired ones.
+- **Team member.** Also decides which departments someone works in ([ADR 0007](adr/0007-department-membership.md)).
+- **Ticket history.** One row per command, with the changed fields as `jsonb` and names as they were at the time, so renaming a team does not rewrite the past. `is_internal` marks rows that requesters never receive.
+- **Ticket attachment.** Holds the original name and a random storage key. The file itself is outside the database ([ADR 0008](adr/0008-attachment-storage.md)).
+- **Related ticket.** One row per pair, with the smaller identifier first, so a link cannot exist twice. It appears on both tickets.
+- **Idempotency record.** Has no response status, because only a successful request leaves a record.
 - **Ticket assignment.** Holds the periods during which each agent owned a ticket. Agent performance reports need those intervals, and they are awkward to rebuild from the history table.
 - **Saved view.** Added to the original entity list. The spec asks for saved views but names no entity to hold them.
 - **Queues** have no table. A queue is a named filter over tickets, such as "unassigned in IT".
 - **SLA tracking.** `due_at` is computed once and recomputed on pause, resume or policy change. The background job then needs only an indexed comparison.
 
-## Indexes planned for tickets
+## Indexes for tickets
 
 | Index | Serves |
 | --- | --- |
 | `(organization_id, department_id, status, created_at DESC)` where not deleted | Department lists |
+| `(organization_id, updated_at DESC)` where not deleted | The default order of an administrator's list |
+| `(requester_id, updated_at DESC)` where not deleted | A requester's list |
 | `(assignee_id, status)` where not deleted | My Work |
 | `(department_id, priority, created_at)` where `assignee_id` is null and the ticket is open | Unassigned queue |
-| GIN on a generated `tsvector` of subject and description | Search |
+| GIN on `search_vector`, a stored generated column of subject and description | Search |
 | `sla_tracking (due_at)` where not completed, paused or breached | Breach detection |
-| `outbox_message (next_attempt_at)` where not processed or failed | Outbox polling |
+| `outbox_messages (next_attempt_at)` where not processed or failed | Outbox polling |
+
+The SLA index comes with Phase 6. The search column uses the `simple` configuration, because tickets arrive in several languages, and lower-cases with the ICU root collation. PostgreSQL's text search follows the server's character type, and under `C` it would treat "Štampač" and "štampač" as different words.
 
 Phase 7 confirms each one with `EXPLAIN (ANALYZE, BUFFERS)` on 100,000 tickets and removes any the planner ignores.

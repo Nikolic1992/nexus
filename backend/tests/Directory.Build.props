@@ -3,8 +3,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
-    <!-- CA1707: underscores are the convention for test method names. -->
-    <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <!-- CA1707: underscores are the convention for test method names.
+         CA1861: a test reads best with its values in place, and allocating an array once costs nothing. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />

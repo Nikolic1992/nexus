@@ -1,13 +1,26 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { redirect, type RouteObject } from 'react-router';
 import { AppShell } from '@/components/layout/app-shell';
+import type { RouteHandle } from '@/components/layout/breadcrumbs';
 import { AccountMenu } from '@/features/auth/components/account-menu';
 import { AuthLayout } from '@/features/auth/components/auth-layout';
 import { SignedInArea } from '@/features/auth/components/signed-in-area';
 import { requireGuest, requireUser } from '@/features/auth/route-guards';
 import { systemStatusOptions } from '@/features/system/queries/system.options';
+import { TicketCrumb } from '@/features/tickets/components/ticket-crumb';
+import { readListSearch, toApiQuery } from '@/features/tickets/list-search';
+import { ticketQueries } from '@/features/tickets/queries/ticket.options';
 import { RouteError } from './route-error';
 import { StartupScreen } from './startup-screen';
+
+/**
+ * Starts a request while the page's code downloads. Nothing waits for it here and its error is ignored,
+ * because the page observes the same query and shows both states itself.
+ */
+function preload(request: Promise<unknown>) {
+  request.catch(() => undefined);
+  return null;
+}
 
 export function createRoutes(queryClient: QueryClient): RouteObject[] {
   return [
@@ -44,7 +57,7 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
           ),
           children: [
             // The Overview dashboard takes this address in Phase 4.
-            { index: true, element: <></>, loader: () => redirect('/system/status') },
+            { index: true, element: <></>, loader: () => redirect('/tickets') },
             {
               path: 'account',
               lazy: async () => {
@@ -53,13 +66,45 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
               },
             },
             {
-              path: 'system/status',
-              // Starts the request while the page's code downloads. Nothing waits for it here and its error
-              // is ignored, because the page observes the same query and shows both states itself.
-              loader: () => {
-                queryClient.query(systemStatusOptions()).catch(() => undefined);
-                return null;
+              path: 'tickets',
+              loader: ({ request }) => {
+                const search = readListSearch(new URL(request.url).searchParams);
+                return preload(queryClient.query(ticketQueries.list(toApiQuery(search))));
               },
+              lazy: async () => {
+                const { TicketListPage } = await import('@/features/tickets/pages/ticket-list-page');
+                return { Component: TicketListPage };
+              },
+            },
+            {
+              path: 'tickets/new',
+              handle: { crumb: 'New ticket' } satisfies RouteHandle,
+              lazy: async () => {
+                const { NewTicketPage } = await import('@/features/tickets/pages/new-ticket-page');
+                return { Component: NewTicketPage };
+              },
+            },
+            {
+              path: 'tickets/:ticketId',
+              handle: { crumb: <TicketCrumb /> } satisfies RouteHandle,
+              loader: ({ params: { ticketId = '' } }) =>
+                preload(
+                  Promise.all([
+                    queryClient.query(ticketQueries.detail(ticketId)),
+                    queryClient.infiniteQuery(ticketQueries.comments(ticketId)),
+                  ]),
+                ),
+              // Changing the tab changes the address as well, but not the ticket.
+              shouldRevalidate: ({ currentParams, nextParams }) =>
+                currentParams.ticketId !== nextParams.ticketId,
+              lazy: async () => {
+                const { TicketPage } = await import('@/features/tickets/pages/ticket-page');
+                return { Component: TicketPage };
+              },
+            },
+            {
+              path: 'system/status',
+              loader: () => preload(queryClient.query(systemStatusOptions())),
               lazy: async () => {
                 const { SystemStatusPage } = await import('@/features/system/pages/system-status-page');
                 return { Component: SystemStatusPage };

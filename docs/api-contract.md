@@ -18,7 +18,7 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 }
 ```
 
-- Lists accept `page` (from 1), `pageSize` (up to 100), `search`, `sort=-createdAt,priority` and repeated filters such as `status=Open&status=New`. An unknown sort or filter field returns 400.
+- Lists accept `page` (from 1), `pageSize` (up to 100), `search`, `sort=-createdAt,priority` and repeated filters such as `status=Open&status=New`. An unknown sort field, filter or query parameter returns 400.
 - Lists return `{ "items": [], "page": 1, "pageSize": 25, "totalCount": 0 }`.
 - An update includes the `version` it was based on. A mismatch returns 409.
 - Creating tickets and comments accepts `Idempotency-Key`. A repeat returns the original response. The same key with a different body returns 422.
@@ -40,16 +40,20 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 | **1, live** | `GET /system/status` | Anonymous |
 | **2, live** | `POST /auth/register`, `/login`, `/refresh`, `/logout` | Anonymous |
 | **2, live** | `GET`, `PATCH /auth/me`; `POST /auth/change-password`, `/logout-everywhere` | Signed in |
-| 3 | `GET /tickets`, `GET /tickets/{id}` | `tickets.read` |
-| 3 | `POST /tickets` | `tickets.create` |
-| 3 | `PATCH /tickets/{id}` | `tickets.update` |
-| 3 | `POST /tickets/{id}/assign` | `tickets.assign` |
-| 3 | `POST /tickets/{id}/status` | `tickets.update`, `.close` or `.reopen`, by target |
-| 3 | `DELETE /tickets/{id}` | `tickets.delete` |
-| 3 | `GET`, `POST /tickets/{id}/comments`; `GET /tickets/{id}/history` | `tickets.read` |
-| 3 | `PUT`, `DELETE /tickets/{id}/watch` | `tickets.read` |
-| 3 | `POST /tickets/{id}/attachments`, `GET /attachments/{id}` | `tickets.update`, `tickets.read` |
-| 3 | `GET /departments`, `/teams`, `/categories` | Signed in |
+| **3, live** | `GET /tickets`, `GET /tickets/{id}` | `tickets.read` |
+| **3, live** | `POST /tickets` | `tickets.create` |
+| **3, live** | `PATCH /tickets/{id}` | `tickets.update` |
+| **3, live** | `POST /tickets/{id}/assign` | `tickets.assign` |
+| **3, live** | `POST /tickets/{id}/status` | `tickets.update`, `.close` or `.reopen`, by target |
+| **3, live** | `DELETE /tickets/{id}?version=` | `tickets.delete` |
+| **3, live** | `GET`, `POST /tickets/{id}/comments`; `GET /tickets/{id}/history` | `tickets.read` |
+| **3, live** | `PUT`, `DELETE /tickets/{id}/watch` | `tickets.read` |
+| **3, live** | `POST /tickets/{id}/related`, `DELETE /tickets/{id}/related/{relatedId}` | `tickets.update` |
+| **3, live** | `POST /tickets/{id}/attachments`, `GET /attachments/{id}` | `tickets.read` |
+| **3, live** | `GET /departments`, `/teams`, `/categories` | Signed in |
+| **3, live** | `GET /tags` | `tickets.read` |
+| **3, live** | `GET /assignees?departmentId=&teamId=` | `tickets.assign` |
+| **3, live** | `GET /requesters?search=` | `tickets.update` |
 | 4 | `GET /dashboard/summary`, `/trends`, `/breakdowns`, `/workload`, `/activity` | `tickets.read`, scoped |
 | 5 | `POST /tickets/bulk` | Per action |
 | 5 | `GET /tickets/export` (streamed CSV) | `tickets.read` |
@@ -90,4 +94,28 @@ Send the access token as `Authorization: Bearer …`. The refresh token never ap
 
 ### Tickets
 
-Assignment and status have their own endpoints because each has its own permission, rules and history entry. `PATCH /tickets/{id}` covers only descriptive fields.
+Assignment and status have their own endpoints because each has its own permission, rules and history entry. `PATCH /tickets/{id}` covers subject, description, priority, category, due date and tags. A field that is left out stays as it is; `null` clears the category or the due date.
+
+A permission alone is not enough to work on a ticket: the caller must also work in its department ([ADR 0007](adr/0007-department-membership.md)). Every ticket comes with `allowedStatuses` and `abilities`, so clients never repeat these rules.
+
+| Topic | Rule |
+| --- | --- |
+| List filters | `status`, `priority`, `departmentId`, `teamId`, `categoryId`, `tag` and `assignee` can be repeated. `requester`, `watching=true` and `overdue=true` cannot. `assignee` accepts `me` and `none`, `requester` accepts `me` |
+| Sort fields | `number`, `subject`, `status`, `priority`, `department`, `requester`, `assignee`, `dueAt`, `createdAt`, `updatedAt` |
+| `search` | Every word must begin a word of the subject or description. A ticket number such as `NEX-000128` finds that ticket |
+| Create | `requesterId`, `teamId`, `assigneeId`, `dueAt` and `tags` return 400 unless the caller works in the department. `departments[].worksHere` says where that is |
+| Assign | Also transfers between teams and departments. Send the complete placement: a missing team or assignee is cleared. A new department clears the category. The answer is 204 when the caller can no longer see the ticket |
+| Closed tickets | Read-only until reopened: 422 `ticket.closed` |
+| Comments | `isInternal: true` writes a note that only people working in the department can read. Comments do not change `version`, and notes do not change `updatedAt`, which a requester could notice |
+| History | Entries about notes, their files and related tickets are left out for people who may not see them |
+| Attachments | `multipart/form-data` with `file`, and either `commentId` for a file on your own message or `isInternal=true` for an internal one. Limits and formats are in [ADR 0008](adr/0008-attachment-storage.md) |
+
+| `code` | Status | Meaning |
+| --- | --- | --- |
+| `resource.not_found` | 404 | Missing, or not visible to the caller |
+| `concurrency.conflict` | 409 | The `version` is out of date |
+| `idempotency.in_progress` | 409 | The first request with this key is still running. Repeat shortly |
+| `idempotency.key_reused` | 422 | The key belongs to a different request |
+| `ticket.invalid_transition` | 422 | The lifecycle does not allow this status next |
+| `ticket.closed` | 422 | Reopen the ticket first |
+| `ticket.related_to_itself` | 422 | A ticket cannot be linked to itself |

@@ -6,10 +6,13 @@ using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
 using Nexus.Infrastructure.Caching;
+using Nexus.Infrastructure.Files;
 using Nexus.Infrastructure.Identity;
+using Nexus.Infrastructure.Messaging;
 using Nexus.Infrastructure.Persistence;
 using StackExchange.Redis;
 
@@ -27,6 +30,7 @@ public static class DependencyInjection
         services.AddPersistence(configuration.GetRequiredConnectionString("Database"));
         services.AddCaching(configuration.GetRequiredConnectionString("Redis"));
         services.AddIdentityServices(configuration);
+        services.AddFileStorage(configuration);
 
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database", HealthStatus.Unhealthy, [ReadinessTag], ProbeTimeout)
@@ -38,18 +42,46 @@ public static class DependencyInjection
     private static void AddPersistence(this IServiceCollection services, string connectionString)
     {
         services.AddSingleton<AuditTimestampInterceptor>();
+        services.AddSingleton<TicketOutboxInterceptor>();
 
         services.AddDbContext<NexusDbContext>((provider, options) => options
             .UseNpgsql(connectionString, npgsql => npgsql
                 .MigrationsHistoryTable(NexusDbContext.MigrationsHistoryTable, NexusDbContext.Schema)
-                .EnableRetryOnFailure(maxRetryCount: 3))
+                .EnableRetryOnFailure(maxRetryCount: 3)
+                // The default, stated so that EF Core does not warn about queries with two small collections.
+                .UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery))
             .UseSnakeCaseNamingConvention()
             // The context leaves out Identity tables on purpose; EF Core would mention each one at every start.
             .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.MappedEntityTypeIgnoredWarning))
-            .AddInterceptors(provider.GetRequiredService<AuditTimestampInterceptor>()));
+            .AddInterceptors(
+                provider.GetRequiredService<AuditTimestampInterceptor>(),
+                provider.GetRequiredService<TicketOutboxInterceptor>()));
 
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<NexusDbContext>());
+        services.AddScoped<IIdempotentExecutor, IdempotentExecutor>();
+        services.AddScoped<ITicketSql, TicketSql>();
         services.AddScoped<DatabaseSeeder>();
+        services.AddScoped<DemoDataSeeder>();
+    }
+
+    private static void AddFileStorage(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<FileStorageOptions>()
+            .Bind(configuration.GetSection(FileStorageOptions.SectionName))
+            .PostConfigure<IHostEnvironment>((options, environment) =>
+            {
+                if (options.RootPath.Length == 0 && environment.IsDevelopment())
+                {
+                    options.RootPath = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "nexus-dev", "attachments");
+                }
+            })
+            .Validate(
+                options => Path.IsPathFullyQualified(options.RootPath),
+                "FileStorage:RootPath must be an absolute path to a folder that survives a restart. " +
+                "Set the FileStorage__RootPath environment variable.")
+            .ValidateOnStart();
+        services.AddSingleton<IFileStorage, LocalFileStorage>();
     }
 
     private static void AddIdentityServices(this IServiceCollection services, IConfiguration configuration)

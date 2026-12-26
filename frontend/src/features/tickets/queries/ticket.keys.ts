@@ -1,0 +1,13 @@
+import type { TicketListQuery } from '../list-search';
+
+export const ticketKeys = {
+  all: ['tickets'] as const,
+  lists: () => [...ticketKeys.all, 'list'] as const,
+  list: (query: TicketListQuery) => [...ticketKeys.lists(), query] as const,
+  details: () => [...ticketKeys.all, 'detail'] as const,
+  /** Everything about one ticket, including its messages and activity. */
+  detail: (id: string) => [...ticketKeys.details(), id] as const,
+  ticket: (id: string) => [...ticketKeys.detail(id), 'ticket'] as const,
+  comments: (id: string) => [...ticketKeys.detail(id), 'comments'] as const,
+  history: (id: string) => [...ticketKeys.detail(id), 'history'] as const,
+};

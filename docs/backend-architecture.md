@@ -37,7 +37,10 @@ Application references EF Core on purpose, and there are no repositories and no 
 | Invalid request shape | 400, with `errors` per field | |
 | `RequestValidationException`, for checks that need the database | 400, with `errors` per field | |
 | `DomainException` | 422 | The rule's own code, such as `organization.invalid_time_zone` |
+| `AccessDeniedException`: visible, but not for this user to change | 403 | `auth.forbidden` |
+| `NotFoundException`: missing or not visible | 404 | `resource.not_found` |
 | Stale `version` | 409 | `concurrency.conflict` |
+| `IdempotencyException` | 409 or 422 | `idempotency.in_progress`, `idempotency.key_reused` |
 | Anything unexpected | 500, no details | `server.unexpected` |
 
 ## Security
@@ -66,8 +69,8 @@ sequenceDiagram
 **Authorization has three levels, all on the server.**
 
 1. *Permission policies.* `[HasPermission("tickets.assign")]` on each endpoint. Every controller endpoint requires a signed-in user unless it says `[AllowAnonymous]`, so a forgotten attribute fails closed. A test holds the list of public endpoints.
-2. *Resource scope (Phase 3).* One query filter, `VisibleTo(user)`, is shared by the list, detail, dashboard and export. An invisible ticket returns 404, because a 403 would confirm that it exists.
-3. *Field scope (Phase 3).* Internal notes are removed in the query for requesters, not in the interface.
+2. *Resource scope.* One query filter, `VisibleTo(viewer)`, starts every read and write of a ticket and of anything that belongs to one. An invisible ticket returns 404, because a 403 would confirm that it exists. Working on a visible ticket also requires working in its department ([ADR 0007](adr/0007-department-membership.md)).
+3. *Row scope inside a ticket.* Internal notes, their files and history that would reveal them are removed in the same query filter, not in the interface.
 
 Permissions are not stored in the JWT. They are read per request through a short-lived cache, so removing a role takes effect within a minute rather than at token expiry.
 
@@ -93,9 +96,16 @@ Permissions are not stored in the JWT. They are read per request through a short
 | A crash between save and notify | Transactional outbox: at-least-once delivery with idempotent consumers | [0006](adr/0006-outbox-and-idempotency.md) |
 | Two API instances run the same job | `FOR UPDATE SKIP LOCKED` when claiming; conditional updates when marking | [0006](adr/0006-outbox-and-idempotency.md) |
 
-The ticket change, its history row and its outbox message always share one transaction.
+The ticket change, its history row and its outbox message always share one transaction. `Ticket` records its own history when a method changes it, and an interceptor adds one outbox message per new history entry.
 
 `EnableRetryOnFailure` is on, so an explicit transaction must run inside `Database.CreateExecutionStrategy().ExecuteAsync(...)`. EF Core throws otherwise. `ExecuteInTransactionAsync` on the context does this, and clears the change tracker before each attempt.
+
+### Adding a command that changes a ticket
+
+1. Read the viewer: `viewers.GetAsync(userId)`.
+2. Inside `ExecuteInTransactionAsync`, call `db.LoadForChangeAsync(viewer, id)`, `viewer.Demand(permission, ticket.DepartmentId)` and `ticket.EnsureVersion(version)`, in that order.
+3. Change the ticket through a method of `Ticket`, which checks the rules, records history and raises `Version`.
+4. Save. For something that creates a record, run the whole operation through `IIdempotentExecutor` instead; it opens the transaction itself.
 
 ## Caching
 
@@ -103,7 +113,7 @@ The ticket change, its history row and its outbox message always share one trans
 
 | Data | Key | Lifetime | Invalidated by |
 | --- | --- | --- | --- |
-| Departments, teams, categories | `ref:{org}:departments` | 10 min | Any write to that type |
+| Departments, teams, categories | `ref:{org}:…` | 10 min | Any write to that type |
 | User roles, permissions and security stamp | `perm:{user}` | 60 s, Redis only | Sign-in, password change. Role changes will invalidate it from Phase 8 |
 | Dashboard aggregates | `dash:{org}:{scope}:{range}` | 60 s | Expiry only |
 

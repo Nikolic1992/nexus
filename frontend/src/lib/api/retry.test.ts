@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, NetworkError } from '@/lib/api';
-import { shouldRetry } from './query-client';
+import { ApiError, NetworkError } from './errors';
+import { shouldRetry } from './retry';
 
 describe('shouldRetry', () => {
   it.each([400, 401, 403, 404, 409, 422])('does not repeat a %i answer', (status) => {

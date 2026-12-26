@@ -7,7 +7,7 @@
 | 0 ✅ | Architecture and decisions | Documents in this folder |
 | 1 ✅ | Running foundation | Both apps build, run and pass tests against real PostgreSQL and Redis |
 | 2 ✅ | Accounts, sessions, permissions, **rate limits on sign-in** | Tests show that a replayed refresh token revokes its family and that missing permissions return 403 |
-| 3 | Tickets, **including version checks, idempotency, history and outbox writes** | Tests cover concurrent edits, duplicate creates and every status transition |
+| 3 ✅ | Tickets, **including version checks, idempotency, history and outbox writes** | Tests cover concurrent edits, duplicate creates and every status transition |
 | 4 | Dashboard | Every number matches a query over seeded data; users see only their scope |
 | 5 | Shared table, bulk actions, saved views, CSV | Export equals the filtered list, streams, and escapes formulas |
 | 6 | SLA and workflow engine | Tests cover weekends, holidays, daylight saving changes and pauses |
@@ -28,6 +28,8 @@
 | Rate limiting is in Phase 7, but sign-in ships in Phase 2 | Sign-in limits move to Phase 2 |
 | Idempotency records need a "processing status" | Not stored: the record commits together with its result ([ADR 0006](adr/0006-outbox-and-idempotency.md)) |
 | Saved views are required, but no entity is listed | `saved_view` table added |
+| `tickets.update` guards attachments, but requesters lack it | Anyone who may reply may attach ([ADR 0008](adr/0008-attachment-storage.md)) |
+| Agents see the tickets of their departments, but nothing links a user to a department | Team membership does ([ADR 0007](adr/0007-department-membership.md)) |
 | "Creating notifications" is listed as an idempotent request | Notifications come only from events, so a unique index on event and user does the job |
 
 ## Known limits of authentication
@@ -39,6 +41,18 @@
 | Someone can keep an account locked by repeatedly failing to sign in | Accepted price of a lockout that also stops distributed guessing | If it is abused |
 | Rate limits are counted per API instance | A shared counter would make sign-in depend on Redis | If more than a few instances run |
 | No screen for assigning roles | User administration is Phase 8. Until then `--seed` creates accounts for each role | Phase 8 |
+
+## Known limits of tickets
+
+| Limit | Why | When it changes |
+| --- | --- | --- |
+| Outbox messages are written but nobody reads them yet | The dispatcher belongs to Phase 7, its first consumer to Phase 8 | Phase 7 |
+| Search covers number, subject and description, not comments. It matches word beginnings and knows no word forms | Finding a ticket through an internal note would reveal the note. Word forms depend on the language of each ticket | When someone needs it |
+| No screen for teams, members and categories | Administration is Phase 8. `--seed` creates teams and categories for departments that have none | Phase 8 |
+| An attachment or comment cannot be edited or removed | Not in the requirements. Deleting the ticket hides both | When it is asked for |
+| Two simultaneous uploads can exceed 50 files by one or two | The limit guards against abuse, so it is not worth a lock | Not planned |
+| Files are not scanned for viruses | Needs a scanning service | Phase 9 decides |
+| Speed has not been measured with many tickets | Needs the 100,000-ticket data set | Phase 7 |
 
 ## Versions held back on purpose
 

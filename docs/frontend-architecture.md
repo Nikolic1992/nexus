@@ -13,9 +13,9 @@ src/features/<name>/
   components/  pages/
 ```
 
-Features may import from `lib` and `components`. They do not import from each other's internals. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
+Features may import from `lib` and `components`. They do not import from each other's internals; `features/auth` and `features/directory` are the two that others build on. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
 
-`features/system` is the working reference for this structure. The ticket examples below show how Phase 3 applies it. They were type-checked against the installed library versions.
+`features/tickets` is the fullest example of this structure. `features/directory` holds what several features need to choose from: departments, teams, categories, tags and people. The examples below are shortened.
 
 ## API client
 
@@ -93,7 +93,7 @@ Keys are hierarchical. Invalidating `ticketKeys.lists()` refreshes every filtere
 | --- | --- | --- |
 | Default | 30 s | Avoids refetching while moving between pages |
 | Departments, categories | 5 min | Rarely change |
-| Ticket detail | 0 | Agents act on it; it refetches on focus |
+| Ticket detail, comments, history | 5 s | People act on them, so they are checked again whenever they are shown. The seconds let the request from the route's loader serve the page as well |
 
 **Mutations** are factories too:
 
@@ -109,7 +109,18 @@ export function createTicketOptions(queryClient: QueryClient) {
 }
 ```
 
+Creating tickets and comments sends an `Idempotency-Key` from `useIdempotencyKey()`. The key stays the same while the content does, so pressing the button again after a lost answer cannot create a second record. Only these mutations retry by themselves.
+
 Optimistic updates are limited to changes that are easy to undo and rarely fail: watching a ticket and marking a notification as read. Status, assignment and priority wait for the server, because each can be rejected with a 409 or 422.
+
+### When two people change one ticket
+
+| Where | On a 409 |
+| --- | --- |
+| Edit dialog | Loads the latest version and moves the typed text onto it (`edit-form.ts`). Untouched fields take the new values. Fields that both people changed keep the typed value and show the other one beside it, with "Use theirs". Nothing is saved until the user saves again |
+| Assignment, status, deletion | Reloads the ticket and says that nothing was saved, so the user decides on what they now see |
+
+`PATCH` sends only the fields the user changed.
 
 ## Forms: TanStack Form with Zod
 
@@ -152,7 +163,7 @@ export function CreateTicketForm({ onCreated }: { onCreated: (id: string) => voi
 }
 ```
 
-`useAppForm` in `components/form` comes from TanStack's own `createFormHook`. It registers shared fields (`TextField`, `PasswordField`, `SubmitButton`; more follow as forms need them) without hiding the library's API. `serverErrors(error)` produces the argument for `setErrorMap` shown above. `Form` prevents the page reload and moves focus to the first invalid field. Each field links its message through `aria-describedby`, and the submit button is disabled while a submission is running. The sign-in, registration and account pages are working examples.
+`useAppForm` in `components/form` comes from TanStack's own `createFormHook`. It registers shared fields (`TextField`, `TextAreaField`, `SelectField`, `TagsField`, `PasswordField`, `SubmitButton`) without hiding the library's API. `serverErrors(error)` produces the argument for `setErrorMap` shown above. `Form` prevents the page reload and moves focus to the first invalid field. Each field links its message through `aria-describedby`, and the submit button is disabled while a submission is running. The sign-in, registration and account pages are working examples.
 
 ## Tables: TanStack Table 9, server-driven
 
@@ -195,7 +206,9 @@ export function TicketTable() {
 ```
 
 - `manualPagination` and `manualSorting` tell the table that the server has already done the work. The browser only ever holds one page.
-- Page, sort and filter state lives in the URL, so views can be shared and the Back button works. The sample uses `useState` for brevity.
+- Page, sort and filter state lives in the URL, so views can be shared and the Back button works. The sample uses `useState` for brevity; the ticket list uses `useListSearch()`.
+- Columns appear according to the width of the list (container queries), because the sidebar changes it as much as the window does. The narrowest lists show one block per ticket.
+- Set `sortDescFirst: false`. Otherwise the table guesses the first direction from the first row.
 - Row identity is the ticket's `id`, so a selection survives sorting and paging.
 - Search input is debounced by 300 ms before it reaches the key. The replaced request is cancelled through its `AbortSignal`.
 - "Select all matching" sends the filter to the server, not thousands of identifiers.
@@ -206,7 +219,8 @@ export function TicketTable() {
 - **Colour means something.** Petrol marks what you can act on. Six tones (neutral, info, progress, success, warning, danger) mark state, always next to a text label.
 - **Dense, not cramped.** Body text is 14 px and table text is 13 px. Numbers use tabular figures.
 - **Type.** Geist for the interface, Geist Mono for identifiers such as `NEX-000128`.
-- **No dead ends.** A navigation item is added together with its page.
+- **Internal is unmistakable.** An internal note differs from a public reply in colour, dashed outline, lock icon and wording, and so does the form that writes it.
+- **No dead ends.** A navigation item is added together with its page. Pages below one name themselves in the breadcrumb through their route's `handle`.
 - Text and background token pairs were checked against WCAG AA contrast in both themes.
 
 Run the app in development and open `/dev/design-system` to see the tokens.

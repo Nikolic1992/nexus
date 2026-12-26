@@ -2,13 +2,14 @@ import { createFormHook } from '@tanstack/react-form';
 import { ApiError } from '@/lib/api';
 import { fieldContext, formContext } from './form-context';
 import { SubmitButton } from './submit-button';
-import { PasswordField, TextField } from './text-field';
+import { TagsField } from './tags-field';
+import { PasswordField, SelectField, TextAreaField, TextField } from './text-field';
 
 /** TanStack Form with the shared fields registered. Every form in NEXUS starts here. */
 export const { useAppForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, PasswordField },
+  fieldComponents: { TextField, TextAreaField, SelectField, TagsField, PasswordField },
   formComponents: { SubmitButton },
 });
 

@@ -14,7 +14,11 @@ export function renderApp(path: string) {
   // A new page load starts without an access token.
   setAccessToken(null);
   connectSession(queryClient);
-  queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, retryDelay: 0 } });
+  const defaults = queryClient.getDefaultOptions();
+  queryClient.setDefaultOptions({
+    queries: { ...defaults.queries, retryDelay: 0 },
+    mutations: { ...defaults.mutations, retryDelay: 0 },
+  });
   const router = createMemoryRouter(createRoutes(queryClient), { initialEntries: [path] });
 
   render(
@@ -52,8 +56,8 @@ export function problem(status: number, code: string, title: string, errors?: Re
 }
 
 /** A signed-in browser: restoring the session succeeds, everything else is up to the test. */
-export function signedIn(respond: Respond): Respond {
-  return (url, init) => (url === '/api/v1/auth/refresh' ? sessionResponse() : respond(url, init));
+export function signedIn(respond: Respond, user: CurrentUser = testUser): Respond {
+  return (url, init) => (url === '/api/v1/auth/refresh' ? sessionResponse(user) : respond(url, init));
 }
 
 export function signedOut(respond: Respond): Respond {

@@ -9,7 +9,7 @@ Requests to internal departments arrive by email, chat and in person. Nobody can
 | Role | Needs | Sees |
 | --- | --- | --- |
 | Requester | Ask for help and follow progress | Their own tickets; public replies only |
-| Agent | Work a queue quickly, know what is due next | Tickets in the departments they belong to |
+| Agent | Work a queue quickly, know what is due next | Tickets in the departments whose teams they belong to, and their own |
 | Manager | Balance workload, prevent SLA breaches | Everything in their departments, plus reports |
 | Admin | Configure departments, teams, SLAs and users | The whole organisation |
 | SuperAdmin | Everything above, plus permission management | The whole organisation |
@@ -49,7 +49,7 @@ Self-registration always creates a Requester. Only an administrator can grant an
 | Closed | Reopened |
 | Reopened | In Progress, Pending Customer, Pending Internal, Resolved |
 
-The domain model enforces this table, and the API returns the allowed next statuses with each ticket. The interface never holds its own copy of the rules. Closing requires `tickets.close`; reopening requires `tickets.reopen`.
+The domain model enforces this table, and the API returns the allowed next statuses with each ticket. The interface never holds its own copy of the rules. Closing requires `tickets.close`; reopening requires `tickets.reopen`, which requesters have for their own tickets. A closed ticket is read-only until it is reopened.
 
 ## Quality targets
 

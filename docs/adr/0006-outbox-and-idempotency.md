@@ -1,11 +1,13 @@
 # 0006. Transactional outbox and same-transaction idempotency
 
-**Status:** accepted, December 2026. Writes are implemented in Phase 3, dispatch hardening in Phase 7.
+**Status:** accepted, December 2026. The writes are implemented. Dispatch follows in Phase 7.
 
 ## Outbox
 
 Saving a ticket and then sending a notification can fail between the two steps. Instead, the event is inserted into `outbox_message` in the ticket's own transaction, and a `BackgroundService` delivers it afterwards.
 
+- An EF Core interceptor adds the message whenever a ticket history entry is saved. A command that records its history cannot forget the event.
+- The message holds identifiers, never ticket text. Consumers read the ticket with the access rules of whoever they act for.
 - Workers claim rows with `FOR UPDATE SKIP LOCKED`, so several instances share the work without a coordinator.
 - Failures back off exponentially. After 8 attempts a message is marked failed, logged as an error and kept for inspection.
 - Delivery is **at least once**. A crash after the work but before the acknowledgement repeats the message, so consumers must be idempotent. Notifications have a unique index on event and user.

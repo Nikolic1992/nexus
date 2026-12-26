@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LogOutIcon, UserRoundIcon } from 'lucide-react';
 import { Link } from 'react-router';
+import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -28,12 +29,7 @@ export function AccountMenu() {
           className="gap-2 px-1.5"
           aria-label={`Account: ${user.displayName}`}
         >
-          <span
-            aria-hidden
-            className="grid size-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
-          >
-            {initials(user.displayName)}
-          </span>
+          <Avatar name={user.displayName} className="bg-primary text-primary-foreground" />
           <span className="hidden max-w-40 truncate sm:block">{user.displayName}</span>
         </Button>
       </DropdownMenuTrigger>
@@ -71,13 +67,4 @@ export function AccountMenu() {
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-function initials(name: string): string {
-  const words = name.split(/\s+/).filter(Boolean);
-  const shown = words.length > 1 ? [words[0], words.at(-1)] : words;
-  return shown
-    .map((word = '') => String.fromCodePoint(word.codePointAt(0) ?? 0))
-    .join('')
-    .toUpperCase();
 }

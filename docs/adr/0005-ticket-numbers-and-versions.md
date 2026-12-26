@@ -1,6 +1,6 @@
 # 0005. Sequence for ticket numbers, explicit version for concurrency
 
-**Status:** accepted, December 2026. Implemented in Phase 3.
+**Status:** accepted and implemented, December 2026.
 
 ## Ticket numbers
 

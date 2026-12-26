@@ -1,19 +1,48 @@
-import { cn } from 'cn';
 import { EyeIcon, EyeOffIcon } from 'lucide-react';
-import { type ComponentProps, type ReactNode, useId, useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { useFieldContext } from './form-context';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { type FieldProps, useTextField } from './use-field';
 
-interface FieldProps {
-  label: string;
-  description?: string;
-}
-
-type TextFieldProps = FieldProps & Pick<ComponentProps<'input'>, 'type' | 'autoComplete' | 'inputMode'>;
+type TextFieldProps = FieldProps &
+  Pick<ComponentProps<'input'>, 'type' | 'autoComplete' | 'inputMode' | 'min' | 'maxLength'>;
 
 export function TextField({ label, description, ...input }: TextFieldProps) {
   const { inputProps, frame } = useTextField({ label, description });
   return frame(<Input {...input} {...inputProps} />);
+}
+
+export function TextAreaField({ label, description, rows }: FieldProps & { rows?: number }) {
+  const { inputProps, frame } = useTextField({ label, description });
+  return frame(<Textarea rows={rows} {...inputProps} />);
+}
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+/** With a placeholder, the first entry means that nothing is chosen, and is stored as an empty string. */
+export function SelectField({
+  label,
+  description,
+  options,
+  placeholder,
+  disabled,
+}: FieldProps & { options: readonly SelectOption[]; placeholder?: string; disabled?: boolean }) {
+  const { inputProps, frame } = useTextField({ label, description });
+
+  return frame(
+    <NativeSelect disabled={disabled} {...inputProps}>
+      {placeholder !== undefined && <option value="">{placeholder}</option>}
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </NativeSelect>,
+  );
 }
 
 export function PasswordField({
@@ -49,49 +78,4 @@ export function PasswordField({
       </button>
     </div>,
   );
-}
-
-function useTextField({ label, description }: FieldProps) {
-  const field = useFieldContext<string>();
-  const id = useId();
-  const messages = field.state.meta.errors.map(toMessage).filter((message) => message !== undefined);
-  const hasError = messages.length > 0;
-  const messageId = `${id}-message`;
-
-  return {
-    inputProps: {
-      id,
-      name: field.name,
-      value: field.state.value,
-      onBlur: field.handleBlur,
-      onChange: (event: { target: { value: string } }) => {
-        field.handleChange(event.target.value);
-      },
-      'aria-invalid': hasError,
-      'aria-describedby': hasError || description ? messageId : undefined,
-    },
-    frame: (input: ReactNode) => (
-      <div className="space-y-1.5">
-        <label htmlFor={id} className="block text-sm font-medium">
-          {label}
-        </label>
-        {input}
-        {(hasError || description) && (
-          <p
-            id={messageId}
-            className={cn('text-sm', hasError ? 'text-tone-danger' : 'text-muted-foreground')}
-          >
-            {hasError ? messages[0] : description}
-          </p>
-        )}
-      </div>
-    ),
-  };
-}
-
-/** Zod reports issues as objects; messages from the server are plain strings. */
-function toMessage(error: unknown): string | undefined {
-  if (typeof error === 'string') return error;
-  if (typeof error === 'object' && error !== null && 'message' in error) return String(error.message);
-  return undefined;
 }

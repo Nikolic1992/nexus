@@ -40,7 +40,7 @@ public static class ServiceCollectionExtensions
         services.AddExceptionHandler<GlobalExceptionHandler>();
         services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
         {
-            DescribeAccessFailure(context.ProblemDetails);
+            DescribeBareFailure(context.ProblemDetails);
             context.ProblemDetails.Instance = context.HttpContext.Request.Path;
             context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
         });
@@ -60,8 +60,8 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Middleware rejects these without an explanation, so the wording for users is added here.</summary>
-    private static void DescribeAccessFailure(ProblemDetails problem)
+    /// <summary>These arrive without an explanation, so the wording for users is added here.</summary>
+    private static void DescribeBareFailure(ProblemDetails problem)
     {
         if (problem.Detail is not null)
         {
@@ -74,6 +74,8 @@ public static class ServiceCollectionExtensions
                 ("auth.unauthenticated", "You are not signed in", "Sign in and try again."),
             StatusCodes.Status403Forbidden =>
                 ("auth.forbidden", "You do not have access to this", "Ask an administrator if you need it."),
+            StatusCodes.Status404NotFound =>
+                ("resource.not_found", "Not found", "It may have been deleted, or you may not have access to it."),
             StatusCodes.Status429TooManyRequests =>
                 ("request.rate_limited", "Too many attempts", "Wait a minute, then try again."),
             _ => default,

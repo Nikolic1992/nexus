@@ -6,43 +6,32 @@ const BASE_URL = '/api/v1';
 
 type QueryValue = string | number | boolean | undefined;
 
-interface ApiRequestOptions<TSchema extends z.ZodType> {
-  /** Validates the response and determines the return type. */
-  schema: TSchema;
+interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   query?: Readonly<Record<string, QueryValue | readonly string[]>>;
+  /** Sent as JSON, or as it is when it holds files. */
   body?: unknown;
+  /** Lets the server recognise a repeated request, so that sending it twice creates one record. */
+  idempotencyKey?: string;
   signal?: AbortSignal;
   /** For the endpoints that open or close a session: sends no token and takes a 401 at face value. */
   anonymous?: boolean;
 }
 
+interface ApiRequestOptions<TSchema extends z.ZodType> extends RequestOptions {
+  /** Validates the response and determines the return type. */
+  schema: TSchema;
+}
+
 /**
- * The only place that calls fetch. Resolves with a validated body, or rejects with ApiError,
- * NetworkError, ContractError, or the AbortError of a cancelled request.
+ * Resolves with a validated body, or rejects with ApiError, NetworkError, ContractError, or the
+ * AbortError of a cancelled request.
  */
 export async function apiRequest<TSchema extends z.ZodType>(
   path: `/${string}`,
-  { schema, method = 'GET', query, body, signal, anonymous = false }: ApiRequestOptions<TSchema>,
+  { schema, ...options }: ApiRequestOptions<TSchema>,
 ): Promise<z.output<TSchema>> {
-  const attempt = (token: string | null) =>
-    send(`${BASE_URL}${path}${toQueryString(query)}`, {
-      method,
-      signal,
-      headers: {
-        Accept: 'application/json',
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(token === null ? {} : { Authorization: `Bearer ${token}` }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-
-  const response = anonymous ? await attempt(null) : await sendAuthenticated(attempt);
-
-  if (!response.ok) {
-    throw await ApiError.fromResponse(response);
-  }
-
+  const response = await exchange(path, options);
   const payload: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined);
   const result = schema.safeParse(payload);
 
@@ -51,6 +40,46 @@ export async function apiRequest<TSchema extends z.ZodType>(
   }
 
   return result.data;
+}
+
+/** Reads a file. A plain link cannot do this, because it would not carry the access token. */
+export async function apiDownload(path: `/${string}`): Promise<Blob> {
+  const response = await exchange(path, {});
+
+  try {
+    return await response.blob();
+  } catch (error) {
+    throw new NetworkError(error);
+  }
+}
+
+/** The only place that calls fetch. Resolves with a successful response. */
+async function exchange(
+  path: string,
+  { method = 'GET', query, body, idempotencyKey, signal, anonymous = false }: RequestOptions,
+): Promise<Response> {
+  // The browser has to write the Content-Type of a form itself, because it includes the boundary.
+  const isForm = body instanceof FormData;
+  const attempt = (token: string | null) =>
+    send(`${BASE_URL}${path}${toQueryString(query)}`, {
+      method,
+      signal,
+      headers: {
+        Accept: 'application/json',
+        ...(body === undefined || isForm ? {} : { 'Content-Type': 'application/json' }),
+        ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }),
+        ...(token === null ? {} : { Authorization: `Bearer ${token}` }),
+      },
+      body: body === undefined || isForm ? body : JSON.stringify(body),
+    });
+
+  const response = anonymous ? await attempt(null) : await sendAuthenticated(attempt);
+
+  if (!response.ok) {
+    throw await ApiError.fromResponse(response);
+  }
+
+  return response;
 }
 
 /**
@@ -84,7 +113,7 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-function toQueryString(query: ApiRequestOptions<z.ZodType>['query']): string {
+function toQueryString(query: RequestOptions['query']): string {
   const params = new URLSearchParams();
 
   for (const [key, value] of Object.entries(query ?? {})) {

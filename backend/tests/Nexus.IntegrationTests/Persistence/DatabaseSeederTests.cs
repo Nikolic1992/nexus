@@ -2,6 +2,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Nexus.Application.Common;
+using Nexus.Application.Features.Directory;
+using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
 using Nexus.Infrastructure.Persistence;
 using Nexus.IntegrationTests.Infrastructure;
@@ -50,14 +53,70 @@ public sealed class DatabaseSeederTests(NexusApiFactory factory)
             .AnyAsync(rp => rp.RoleId == managers && rp.Permission == Permissions.ReportsRead, Cancellation)));
     }
 
-    private async Task SeedAsync(SeedOptions options)
+    /// <summary>Uses a database of its own, because it fills the default organisation.</summary>
+    [Fact]
+    public async Task Demonstration_data_comes_only_with_demonstration_accounts_and_only_once()
     {
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var host = new NexusApiFactory();
+        await host.InitializeAsync();
+        await SeedAsync(new SeedOptions { AdminEmail = BrowserClient.NewEmail(), AdminPassword = BrowserClient.Password }, host);
+        Assert.Equal((1, 0, 0), await CountAsync());
+
+        var demo = new SeedOptions { DemoPassword = BrowserClient.Password };
+        await SeedAsync(demo, host);
+        var seeded = await CountAsync();
+        await SeedAsync(demo, host);
+
+        Assert.Equal((14, 13, 33), seeded);
+        Assert.Equal(seeded, await CountAsync());
+        await host.WithDbAsync(async db =>
+        {
+            var tickets = await db.Tickets.AsNoTracking().OrderBy(t => t.Number).ToListAsync(Cancellation);
+            Assert.Equal(tickets.OrderBy(t => t.CreatedAt).Select(t => t.Id), tickets.Select(t => t.Id));
+            Assert.All(tickets, t =>
+            {
+                Assert.NotNull(t.CategoryId);
+                Assert.True(t.UpdatedAt >= t.CreatedAt && t.UpdatedAt <= DateTimeOffset.UtcNow, t.Subject);
+            });
+            Assert.False(await db.TicketHistory.AnyAsync(h => h.OccurredAt > DateTimeOffset.UtcNow, Cancellation));
+            Assert.Empty(await db.OutboxMessages.ToListAsync(Cancellation));
+            return true;
+        });
+
+        using var agent = new BrowserClient(host);
+        await agent.LoginAsync("agent@nexus.example");
+        Assert.True((await agent.GetAsync<PagedResult<TicketListItem>>("/api/v1/tickets?assignee=me")).TotalCount > 3);
+
+        async Task<(int Users, int Members, int Tickets)> CountAsync() => await host.WithDbAsync(async db => (
+            await db.Users.CountAsync(Cancellation),
+            await db.TeamMembers.CountAsync(Cancellation),
+            await db.Tickets.CountAsync(Cancellation)));
+    }
+
+    [Fact]
+    public async Task Teams_and_categories_an_administrator_removed_do_not_come_back()
+    {
+        await using var host = new NexusApiFactory();
+        await host.InitializeAsync();
+        await host.WithDbAsync(db => db.Teams.Where(t => t.Name == "Payroll").ExecuteDeleteAsync(Cancellation));
+        await host.WithDbAsync(db => db.TicketCategories.Where(c => c.Name == "Leave").ExecuteDeleteAsync(Cancellation));
+
+        await SeedAsync(new SeedOptions(), host);
+
+        Assert.False(await host.WithDbAsync(db => db.Teams.AnyAsync(t => t.Name == "Payroll", Cancellation)));
+        Assert.False(await host.WithDbAsync(db => db.TicketCategories.AnyAsync(c => c.Name == "Leave", Cancellation)));
+    }
+
+    private async Task SeedAsync(SeedOptions options, NexusApiFactory? host = null)
+    {
+        await using var scope = (host ?? factory).Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
         await new DatabaseSeeder(
             services.GetRequiredService<NexusDbContext>(),
             services.GetRequiredService<UserManager<ApplicationUser>>(),
             services.GetRequiredService<RoleManager<ApplicationRole>>(),
+            services.GetRequiredService<DemoDataSeeder>(),
+            services.GetRequiredService<ReferenceDataReader>(),
             Options.Create(options)).SeedAsync(Cancellation);
     }
 }
