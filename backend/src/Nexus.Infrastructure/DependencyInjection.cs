@@ -1,0 +1,138 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Nexus.Application.Identity;
+using Nexus.Application.Interfaces;
+using Nexus.Infrastructure.Caching;
+using Nexus.Infrastructure.Identity;
+using Nexus.Infrastructure.Persistence;
+using StackExchange.Redis;
+
+namespace Nexus.Infrastructure;
+
+public static class DependencyInjection
+{
+    public const string ReadinessTag = "ready";
+
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(3);
+
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton(TimeProvider.System);
+        services.AddPersistence(configuration.GetRequiredConnectionString("Database"));
+        services.AddCaching(configuration.GetRequiredConnectionString("Redis"));
+        services.AddIdentityServices(configuration);
+
+        services.AddHealthChecks()
+            .AddCheck<DatabaseHealthCheck>("database", HealthStatus.Unhealthy, [ReadinessTag], ProbeTimeout)
+            .AddCheck<RedisHealthCheck>("cache", HealthStatus.Degraded, [ReadinessTag], ProbeTimeout);
+
+        return services;
+    }
+
+    private static void AddPersistence(this IServiceCollection services, string connectionString)
+    {
+        services.AddSingleton<AuditTimestampInterceptor>();
+
+        services.AddDbContext<NexusDbContext>((provider, options) => options
+            .UseNpgsql(connectionString, npgsql => npgsql
+                .MigrationsHistoryTable(NexusDbContext.MigrationsHistoryTable, NexusDbContext.Schema)
+                .EnableRetryOnFailure(maxRetryCount: 3))
+            .UseSnakeCaseNamingConvention()
+            // The context leaves out Identity tables on purpose; EF Core would mention each one at every start.
+            .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.MappedEntityTypeIgnoredWarning))
+            .AddInterceptors(provider.GetRequiredService<AuditTimestampInterceptor>()));
+
+        services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<NexusDbContext>());
+        services.AddScoped<DatabaseSeeder>();
+    }
+
+    private static void AddIdentityServices(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<AuthOptions>()
+            .Bind(configuration.GetSection(AuthOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(
+                options => options.HasUsableSigningKey(),
+                $"Auth:SigningKey must be Base64 for at least {AuthOptions.SigningKeyMinBytes} random bytes. Run scripts/setup.ps1 " +
+                "for local development, or set the Auth__SigningKey environment variable.")
+            .ValidateOnStart();
+        services.AddOptions<SeedOptions>().Bind(configuration.GetSection(SeedOptions.SectionName));
+
+        services
+            .AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+                // The user name is the email address, which has already been validated as one.
+                options.User.AllowedUserNameCharacters = "";
+
+                options.Password.RequiredLength = PasswordPolicy.MinLength;
+                options.Password.RequiredUniqueChars = 4;
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+            })
+            .AddRoles<ApplicationRole>()
+            .AddEntityFrameworkStores<NexusDbContext>();
+
+        // OWASP's current minimum for PBKDF2 with SHA-512. Identity's default is 100,000.
+        services.Configure<PasswordHasherOptions>(options => options.IterationCount = 210_000);
+
+        services.AddSingleton<AccessTokenIssuer>();
+        services.AddSingleton<IUserAccessReader, UserAccessReader>();
+        services.AddScoped<ISessionService, SessionService>();
+    }
+
+    private static void AddCaching(this IServiceCollection services, string connectionString)
+    {
+        services.AddSingleton<IConnectionMultiplexer>(_ =>
+        {
+            var options = ConfigurationOptions.Parse(connectionString);
+
+            // The API must start, and keep serving from the database, while Redis is down.
+            options.AbortOnConnectFail = false;
+            // The first caller waits for the initial attempt; reconnection then continues in the background.
+            options.ConnectRetry = 1;
+            options.ConnectTimeout = 2_000;
+            options.AsyncTimeout = 1_000;
+            options.BacklogPolicy = BacklogPolicy.FailFast;
+
+            return ConnectionMultiplexer.Connect(options);
+        });
+
+        services.AddStackExchangeRedisCache(_ => { });
+        services.AddOptions<RedisCacheOptions>().Configure<IConnectionMultiplexer>((options, redis) =>
+        {
+            options.InstanceName = "nexus:";
+            options.ConnectionMultiplexerFactory = () => Task.FromResult(redis);
+        });
+
+        // Memory in front of Redis, with concurrent misses for one key collapsed into a single load.
+        // Invalidation does not reach other instances' memory, so the local lifetime stays short.
+        services.AddHybridCache(options => options.DefaultEntryOptions = new HybridCacheEntryOptions
+        {
+            Expiration = TimeSpan.FromMinutes(10),
+            LocalCacheExpiration = TimeSpan.FromSeconds(30),
+        });
+    }
+
+    private static string GetRequiredConnectionString(this IConfiguration configuration, string name)
+    {
+        var value = configuration.GetConnectionString(name);
+
+        return string.IsNullOrWhiteSpace(value)
+            ? throw new InvalidOperationException(
+                $"Connection string '{name}' is not configured. Run scripts/setup.ps1 for local development, " +
+                $"or set the ConnectionStrings__{name} environment variable.")
+            : value;
+    }
+}

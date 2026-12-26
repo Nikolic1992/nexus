@@ -1,0 +1,65 @@
+# Roadmap, risks and spec conflicts
+
+## Phases
+
+| # | Delivers | Done when |
+| --- | --- | --- |
+| 0 ✅ | Architecture and decisions | Documents in this folder |
+| 1 ✅ | Running foundation | Both apps build, run and pass tests against real PostgreSQL and Redis |
+| 2 ✅ | Accounts, sessions, permissions, **rate limits on sign-in** | Tests show that a replayed refresh token revokes its family and that missing permissions return 403 |
+| 3 | Tickets, **including version checks, idempotency, history and outbox writes** | Tests cover concurrent edits, duplicate creates and every status transition |
+| 4 | Dashboard | Every number matches a query over seeded data; users see only their scope |
+| 5 | Shared table, bulk actions, saved views, CSV | Export equals the filtered list, streams, and escapes formulas |
+| 6 | SLA and workflow engine | Tests cover weekends, holidays, daylight saving changes and pauses |
+| 7 | Outbox dispatcher hardening, caching, query tuning | Targets measured on 100,000 tickets |
+| 8 | Notifications and administration | A retried event never notifies twice |
+| 9 | Security, accessibility and performance review; CI | Checklist closed |
+
+**One change to the original order.** The spec puts concurrency, idempotency, audit and outbox in Phase 7. Each affects the ticket table and every ticket command, so adding them later would mean rewriting Phase 3. They are built with the first ticket command instead. Phase 7 keeps the dispatcher hardening, measurement and tuning.
+
+## Where the spec conflicts with itself or with current tools
+
+| Conflict | Resolution |
+| --- | --- |
+| The sidebar lists a Knowledge Base, but no entity, endpoint or phase covers it | Left out until it is specified. **Needs a product decision before Phase 8** |
+| `Role` and `UserRole` entities, but ASP.NET Core Identity already has them | Use Identity's tables |
+| The suggested tree has `Repositories/`, but the principles warn against generic ones | No repositories ([ADR 0001](adr/0001-modular-monolith.md)) |
+| `prefetchQuery` and `ensureQueryData` are required, but both are now deprecated | `queryClient.query()` with the same `queryOptions()` factories |
+| Rate limiting is in Phase 7, but sign-in ships in Phase 2 | Sign-in limits move to Phase 2 |
+| Idempotency records need a "processing status" | Not stored: the record commits together with its result ([ADR 0006](adr/0006-outbox-and-idempotency.md)) |
+| Saved views are required, but no entity is listed | `saved_view` table added |
+| "Creating notifications" is listed as an idempotent request | Notifications come only from events, so a unique index on event and user does the job |
+
+## Known limits of authentication
+
+| Limit | Why | When it changes |
+| --- | --- | --- |
+| Email addresses are not verified, and a forgotten password cannot be reset | Both need email delivery, which the first version leaves out | When email is added |
+| Anyone who can reach the site can register as a Requester | The spec asks for registration | Put the site behind the company network, or add an allowed-domain setting |
+| Someone can keep an account locked by repeatedly failing to sign in | Accepted price of a lockout that also stops distributed guessing | If it is abused |
+| Rate limits are counted per API instance | A shared counter would make sign-in depend on Redis | If more than a few instances run |
+| No screen for assigning roles | User administration is Phase 8. Until then `--seed` creates accounts for each role | Phase 8 |
+
+## Versions held back on purpose
+
+| Package | Held at | Reason |
+| --- | --- | --- |
+| .NET packages | 10.x | 11.x packages target .NET 11. `global.json` also pins the SDK |
+| TypeScript | 6.0 | `typescript-eslint` does not support 7 yet |
+| StackExchange.Redis | 2.x | Microsoft's cache provider is built against 2.x |
+
+`Microsoft.Bcl.Cryptography` is pinned to 10.0.16 although nothing references it directly: the JWT library asks for 10.0.2, which has a known vulnerability (CVE-2026-128145).
+
+`eslint-plugin-jsx-a11y` has not declared support for ESLint 10. ESLint 9 is no longer maintained, so an npm override permits the combination.
+
+## Risks
+
+| Risk | Likelihood | Impact | Response |
+| --- | --- | --- | --- |
+| Supabase exposes tables through its public Data API | High if ignored | Severe | Private schema, with a test that fails if any table appears in `public` |
+| SLA arithmetic is wrong around daylight saving or holidays | High | High | Pure functions with an explicit clock and time zone; edge cases written as tests first |
+| One endpoint forgets the visibility filter and leaks tickets | Medium | Severe | One shared filter, a fallback deny policy, and a test per endpoint for each role |
+| Refresh rotation signs users out when tabs refresh together or a reload loses the response | Medium | Medium | Web Locks between tabs and a 10-second grace period, both tested in a real browser |
+| The scope is too large to finish to standard | High | High | Each phase is usable by itself and ends verified |
+| OneDrive syncs `node_modules` and build output, locking files | Medium | Low | Database files are already outside it. Moving the repository out of OneDrive is recommended |
+| Search slows down as tickets grow | Medium | Medium | Full-text index from the first ticket migration, measured in Phase 7 |

@@ -1,0 +1,127 @@
+# Backend architecture
+
+NEXUS is a modular monolith: one deployable API whose code is divided by layer, and by feature inside each layer.
+
+```mermaid
+flowchart LR
+  Browser -->|same origin| Proxy[Static files + reverse proxy]
+  Proxy -->|/api| Api[Nexus.Api]
+  Api --> App[Nexus.Application]
+  App --> Domain[Nexus.Domain]
+  Infra[Nexus.Infrastructure] --> App
+  Api -.composition root.-> Infra
+  Infra --> Pg[(PostgreSQL)]
+  Infra --> Redis[(Redis)]
+```
+
+| Project | Holds | May reference |
+| --- | --- | --- |
+| Domain | Entities, state transitions, SLA arithmetic, `DomainException` | Nothing |
+| Application | One handler per use case, validators, DTOs, `IApplicationDbContext` | Domain, EF Core |
+| Infrastructure | `NexusDbContext`, migrations, caching, background services | Application |
+| Api | Controllers, middleware, authorization, DI composition | All |
+
+Application references EF Core on purpose, and there are no repositories and no mediator library. [ADR 0001](adr/0001-modular-monolith.md) gives the reasons.
+
+## Life of a request
+
+1. `CorrelationIdMiddleware` assigns an identifier that reaches the logs, the `X-Correlation-ID` header and error bodies.
+2. Serilog writes one structured entry per request.
+3. Authentication checks the token and loads the user's current roles and permissions. Then the endpoint's permission policy runs.
+4. `ValidationFilter` runs the FluentValidation validator of the request.
+5. The controller calls one handler and maps the result to a status code.
+6. `GlobalExceptionHandler` turns failures into problem details.
+
+| Failure | Status | `code` |
+| --- | --- | --- |
+| Invalid request shape | 400, with `errors` per field | |
+| `RequestValidationException`, for checks that need the database | 400, with `errors` per field | |
+| `DomainException` | 422 | The rule's own code, such as `organization.invalid_time_zone` |
+| Stale `version` | 409 | `concurrency.conflict` |
+| Anything unexpected | 500, no details | `server.unexpected` |
+
+## Security
+
+**Tokens** ([ADR 0004](adr/0004-browser-token-strategy.md)). The access token is a JWT that lives 10 minutes in JavaScript memory. The refresh token is 256 random bits in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie scoped to `/api/v1/auth`. The database stores only its SHA-256 hash.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as API
+  participant D as PostgreSQL
+  B->>A: POST /auth/refresh (cookie R1)
+  A->>D: Find hash(R1), lock its user's row
+  alt R1 is active
+    A->>D: Mark R1 replaced, insert R2 in the same family
+    A-->>B: New access token, cookie R2
+  else R1 was used under 10 seconds ago and R2 is unused
+    A->>D: Revoke R2, insert R3 in the same family
+    A-->>B: New access token, cookie R3
+  else R1 was already used
+    A->>D: Revoke the whole family
+    A-->>B: 401, sign in again
+  end
+```
+
+**Authorization has three levels, all on the server.**
+
+1. *Permission policies.* `[HasPermission("tickets.assign")]` on each endpoint. Every controller endpoint requires a signed-in user unless it says `[AllowAnonymous]`, so a forgotten attribute fails closed. A test holds the list of public endpoints.
+2. *Resource scope (Phase 3).* One query filter, `VisibleTo(user)`, is shared by the list, detail, dashboard and export. An invisible ticket returns 404, because a 403 would confirm that it exists.
+3. *Field scope (Phase 3).* Internal notes are removed in the query for requesters, not in the interface.
+
+Permissions are not stored in the JWT. They are read per request through a short-lived cache, so removing a role takes effect within a minute rather than at token expiry.
+
+**Other controls**
+
+| Threat | Control |
+| --- | --- |
+| Password guessing | Five failures lock an account for 5 minutes, counted atomically so parallel guesses all count. At most 30 attempts per minute per IP address |
+| Finding out who has an account | Sign-in gives one answer, in the same time, for an unknown address, a wrong password and a locked account. Registration does reveal that an address is taken |
+| SQL injection | Parameterised queries; sort and filter names map through an allowlist to expressions |
+| CSRF | Only `/auth` endpoints receive the cookie; `SameSite=Strict` plus a `Sec-Fetch-Site` or `Origin` check |
+| CSV formula injection | Cells starting with `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'` |
+| Malicious uploads | Extension and content-signature allowlist, size limit, random stored names, downloads served as attachments |
+| Log leakage | No request bodies, tokens or connection strings in logs; malformed correlation IDs are discarded |
+
+## Consistency under concurrency
+
+| Problem | Mechanism | Record |
+| --- | --- | --- |
+| Two agents edit one ticket | `version` column as EF concurrency token, sent back by the client; mismatch gives 409 | [0005](adr/0005-ticket-numbers-and-versions.md) |
+| Two tickets created at once | PostgreSQL sequence. Gaps are possible; duplicates are not | [0005](adr/0005-ticket-numbers-and-versions.md) |
+| A client retries a create | `Idempotency-Key` row inserted in the same transaction as the work | [0006](adr/0006-outbox-and-idempotency.md) |
+| A crash between save and notify | Transactional outbox: at-least-once delivery with idempotent consumers | [0006](adr/0006-outbox-and-idempotency.md) |
+| Two API instances run the same job | `FOR UPDATE SKIP LOCKED` when claiming; conditional updates when marking | [0006](adr/0006-outbox-and-idempotency.md) |
+
+The ticket change, its history row and its outbox message always share one transaction.
+
+`EnableRetryOnFailure` is on, so an explicit transaction must run inside `Database.CreateExecutionStrategy().ExecuteAsync(...)`. EF Core throws otherwise. `ExecuteInTransactionAsync` on the context does this, and clears the change tracker before each attempt.
+
+## Caching
+
+`HybridCache` keeps a 30-second in-memory copy in front of Redis and merges concurrent misses for one key into a single load. [ADR 0003](adr/0003-hybrid-cache.md) covers the trade-offs.
+
+| Data | Key | Lifetime | Invalidated by |
+| --- | --- | --- | --- |
+| Departments, teams, categories | `ref:{org}:departments` | 10 min | Any write to that type |
+| User roles, permissions and security stamp | `perm:{user}` | 60 s, Redis only | Sign-in, password change. Role changes will invalidate it from Phase 8 |
+| Dashboard aggregates | `dash:{org}:{scope}:{range}` | 60 s | Expiry only |
+
+Tickets are never cached: they change constantly, and stale status misleads agents. The dashboard key includes the visibility scope, so one user's numbers cannot be served to another.
+
+## Observability
+
+- Serilog writes readable text in development and compact JSON elsewhere.
+- `/health/live` checks only the process. `/health/ready` returns 503 when the database is down. A cache outage reports Degraded with 200, because the API still works.
+- Probes use their own connection with a 3-second limit. Going through EF Core made a failed probe take 12 seconds, because it applied the retry policy.
+- Correlation IDs come from the W3C trace ID, so adding OpenTelemetry later needs no change to them.
+- The audit log is a database table, separate from operational logs.
+
+## Testing
+
+| Level | Covers | Uses |
+| --- | --- | --- |
+| Unit | State transitions, SLA arithmetic, error mapping | No infrastructure; `FakeTimeProvider` for time |
+| Integration | Security, persistence, concurrency, HTTP behaviour | The real API with real PostgreSQL and Redis |
+
+The EF in-memory provider is not used. It ignores constraints, transactions and concurrency, which are the behaviours worth testing.

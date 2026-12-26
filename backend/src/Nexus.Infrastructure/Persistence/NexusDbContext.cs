@@ -1,0 +1,56 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Nexus.Application.Identity;
+using Nexus.Application.Interfaces;
+using Nexus.Domain.Entities;
+
+namespace Nexus.Infrastructure.Persistence;
+
+public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options)
+    : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>(options), IApplicationDbContext
+{
+    /// <summary>
+    /// Supabase publishes the "public" schema through its Data API. A private schema keeps every
+    /// table reachable only through this application (ADR 0002).
+    /// </summary>
+    public const string Schema = "nexus";
+
+    public const string MigrationsHistoryTable = "__ef_migrations_history";
+
+    public DbSet<Organization> Organizations => Set<Organization>();
+
+    public DbSet<Department> Departments => Set<Department>();
+
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    public Task<T> ExecuteInTransactionAsync<T>(
+        Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken) =>
+        Database.CreateExecutionStrategy().ExecuteAsync(
+            async ct =>
+            {
+                ChangeTracker.Clear();
+                await using var transaction = await Database.BeginTransactionAsync(ct);
+                var result = await operation(ct);
+                await transaction.CommitAsync(ct);
+                return result;
+            },
+            cancellationToken);
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+        builder.HasDefaultSchema(Schema);
+
+        // External logins, two-factor tokens and per-user claims are not used. Permissions have their own
+        // table, so role claims are not needed either.
+        builder.Ignore<IdentityUserClaim<Guid>>();
+        builder.Ignore<IdentityUserLogin<Guid>>();
+        builder.Ignore<IdentityUserToken<Guid>>();
+        builder.Ignore<IdentityRoleClaim<Guid>>();
+
+        builder.ApplyConfigurationsFromAssembly(typeof(NexusDbContext).Assembly);
+    }
+}
