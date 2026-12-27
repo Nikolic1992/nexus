@@ -1,4 +1,3 @@
-using Nexus.Domain.Common;
 using Nexus.Domain.Enums;
 
 namespace Nexus.Domain.Entities;
@@ -7,10 +6,8 @@ namespace Nexus.Domain.Entities;
 /// Something that rules or escalations still have to look at. Saved in the transaction of its cause, and
 /// deleted in the transaction of its effect, so the effect happens exactly once (ADR 0009).
 /// </summary>
-public sealed class AutomationEvent : Entity
+public sealed class AutomationEvent : QueuedWork
 {
-    public const int MaxAttempts = 8;
-
     private AutomationEvent() { }
 
     public Guid TicketId { get; private set; }
@@ -25,14 +22,8 @@ public sealed class AutomationEvent : Entity
 
     public RuleFacts? After { get; private set; }
 
-    public DateTimeOffset OccurredAt { get; private set; }
-
-    public int Attempts { get; private set; }
-
-    public DateTimeOffset NextAttemptAt { get; private set; }
-
-    /// <summary>Set after the last attempt. The row then stays for inspection.</summary>
-    public DateTimeOffset? FailedAt { get; private set; }
+    /// <summary>Short, because the usual reason is a person who saved the ticket at the same moment.</summary>
+    protected override TimeSpan FirstWait => TimeSpan.FromSeconds(2);
 
     public static AutomationEvent TicketChanged(Guid ticketId, RuleFacts? before, RuleFacts after, DateTimeOffset now) => new()
     {
@@ -52,13 +43,4 @@ public sealed class AutomationEvent : Entity
         OccurredAt = now,
         NextAttemptAt = now,
     };
-
-    /// <summary>Returns true when that was the last attempt.</summary>
-    public bool Postpone(DateTimeOffset now)
-    {
-        Attempts++;
-        NextAttemptAt = now + TimeSpan.FromSeconds(Math.Pow(2, Attempts));
-        FailedAt = Attempts >= MaxAttempts ? now : null;
-        return FailedAt is not null;
-    }
 }

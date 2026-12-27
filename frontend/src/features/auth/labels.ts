@@ -13,6 +13,8 @@ const permissionLabels: Record<string, string> = {
   'departments.manage': 'Manage departments and teams',
   'sla.manage': 'Manage SLA policies',
   'settings.manage': 'Change system settings',
+  'audit.read': 'Read the audit log',
+  'operations.manage': 'See and retry failed background work',
 };
 
 export function roleLabel(role: string): string {

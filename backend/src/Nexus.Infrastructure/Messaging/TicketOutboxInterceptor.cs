@@ -1,13 +1,9 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Nexus.Application.Features.Messaging;
 using Nexus.Domain.Entities;
 
 namespace Nexus.Infrastructure.Messaging;
-
-/// <summary>What a ticket event carries. Consumers read the history entry itself, with its access rules.</summary>
-/// <param name="ActorId">Null when NEXUS did it by itself.</param>
-public sealed record TicketEvent(Guid TicketId, Guid HistoryId, Guid? ActorId, bool IsInternal);
 
 /// <summary>
 /// Adds one outbox message for every new history entry, in the same save. No use case can forget to
@@ -44,11 +40,7 @@ internal sealed class TicketOutboxInterceptor : SaveChangesInterceptor
 
         foreach (var entry in added)
         {
-            var payload = new TicketEvent(entry.TicketId, entry.Id, entry.ActorId, entry.IsInternal);
-            context.Set<OutboxMessage>().Add(OutboxMessage.Create(
-                $"ticket.{JsonNamingPolicy.SnakeCaseLower.ConvertName(entry.Action.ToString())}",
-                JsonSerializer.Serialize(payload, JsonSerializerOptions.Web),
-                entry.OccurredAt));
+            context.Set<OutboxMessage>().Add(TicketEvent.MessageFor(entry));
         }
     }
 }

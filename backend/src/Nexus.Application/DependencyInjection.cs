@@ -1,12 +1,16 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Application.Features.Audit;
 using Nexus.Application.Features.Auth;
 using Nexus.Application.Features.Automation;
 using Nexus.Application.Features.Dashboard;
 using Nexus.Application.Features.Directory;
+using Nexus.Application.Features.Messaging;
+using Nexus.Application.Features.Operations;
 using Nexus.Application.Features.SavedViews;
 using Nexus.Application.Features.Sla;
 using Nexus.Application.Features.Tickets;
+using Nexus.Application.Interfaces;
 
 namespace Nexus.Application;
 
@@ -29,6 +33,7 @@ public static class DependencyInjection
         services.AddDashboard();
         services.AddScoped<SavedViewHandler>();
         services.AddSla();
+        services.AddOperations();
 
         return services;
     }
@@ -87,5 +92,16 @@ public static class DependencyInjection
         services.AddScoped<BusinessHoursHandler>();
         services.AddScoped<SlaPolicyHandler>();
         services.AddScoped<WorkflowRuleHandler>();
+    }
+
+    private static void AddOperations(this IServiceCollection services)
+    {
+        services.AddScoped<AuditTrail>();
+        services.AddScoped<ListAuditLogHandler>();
+        services.AddScoped<FailedWorkHandler>();
+
+        services.AddScoped<OutboxDispatcher>();
+        // Whoever has to hear about events is added here.
+        services.AddScoped<IOutboxConsumer, TicketAuditConsumer>();
     }
 }

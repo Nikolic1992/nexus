@@ -91,6 +91,9 @@ internal sealed class SlaTrackingConfiguration : IEntityTypeConfiguration<SlaTra
             .HasFilter("completed_at IS NULL AND breached_at IS NULL AND due_at IS NOT NULL");
         builder.HasIndex(t => t.WarnAt).HasDatabaseName("ix_sla_tracking_warn")
             .HasFilter("completed_at IS NULL AND breached_at IS NULL AND warned_at IS NULL AND warn_at IS NOT NULL");
+        // How the open tickets stand: a few thousand rows, while the finished ones only ever grow in number.
+        builder.HasIndex(t => new { t.TicketId, t.DueAt }).HasDatabaseName("ix_sla_tracking_open")
+            .HasFilter("completed_at IS NULL");
     }
 }
 
@@ -140,6 +143,7 @@ internal sealed class AutomationEventConfiguration : IEntityTypeConfiguration<Au
         builder.HasOptionalEnumText(e => e.Target, "target");
         builder.Property(e => e.Before).HasJsonText<RuleFacts?, RuleFacts>();
         builder.Property(e => e.After).HasJsonText<RuleFacts?, RuleFacts>();
+        builder.Property(e => e.LastError).HasMaxLength(QueuedWork.LastErrorMaxLength);
         builder.HasIndex(e => e.NextAttemptAt).HasFilter("failed_at IS NULL");
         builder.HasOne<Ticket>().WithMany().HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.Cascade);
     }

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Nexus.Application.Interfaces;
 
 namespace Nexus.Application.Features.Directory;
@@ -14,9 +15,12 @@ public sealed record CategoryItem(Guid Id, Guid DepartmentId, string Name);
 /// <summary>
 /// Departments, teams and categories that can be chosen. Every form and filter needs them and they change
 /// rarely, so they are cached for ten minutes. Whoever changes them has to call
-/// <see cref="ForgetAsync"/>.
+/// <see cref="ForgetAsync"/> after the change is saved. If Redis cannot be reached at that moment, or a
+/// request read the old state just before, the old list is shown for ten minutes at most. Commands check
+/// against the database, so nothing can be saved with a department that is gone.
 /// </summary>
-public sealed class ReferenceDataReader(HybridCache cache, IServiceScopeFactory scopeFactory)
+public sealed partial class ReferenceDataReader(
+    HybridCache cache, IServiceScopeFactory scopeFactory, ILogger<ReferenceDataReader> logger)
 {
     public ValueTask<List<DepartmentItem>> GetDepartmentsAsync(Guid organizationId, CancellationToken cancellationToken) =>
         LoadAsync(Key(organizationId, "departments"), (db, ct) => db.Departments
@@ -45,7 +49,15 @@ public sealed class ReferenceDataReader(HybridCache cache, IServiceScopeFactory 
     {
         foreach (var kind in new[] { "departments", "teams", "categories" })
         {
-            await cache.RemoveAsync(Key(organizationId, kind), cancellationToken);
+            try
+            {
+                await cache.RemoveAsync(Key(organizationId, kind), cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The change is saved by now, so it must not look as if it had failed.
+                LogNotForgotten(logger, exception, kind);
+            }
         }
     }
 
@@ -65,4 +77,7 @@ public sealed class ReferenceDataReader(HybridCache cache, IServiceScopeFactory 
                 return await load(scope.ServiceProvider.GetRequiredService<IApplicationDbContext>(), ct);
             },
             cancellationToken: cancellationToken);
+
+    [LoggerMessage(LogLevel.Warning, "The cached {Kind} could not be withdrawn. They may be out of date until they expire")]
+    private static partial void LogNotForgotten(ILogger logger, Exception exception, string kind);
 }

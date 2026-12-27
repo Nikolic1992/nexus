@@ -41,6 +41,8 @@ Application references EF Core on purpose, and there are no repositories and no 
 | `NotFoundException`: missing or not visible | 404 | `resource.not_found` |
 | Stale `version` | 409 | `concurrency.conflict` |
 | `IdempotencyException` | 409 or 422 | `idempotency.in_progress`, `idempotency.key_reused` |
+| A rate limit | 429, with `Retry-After` | `request.rate_limited` |
+| `BusyException`: a policy is being recalculated | 503, with `Retry-After` | `server.busy` |
 | Anything unexpected | 500, no details | `server.unexpected` |
 
 ## Security
@@ -78,6 +80,7 @@ Permissions are not stored in the JWT. They are read per request through a short
 
 | Threat | Control |
 | --- | --- |
+| Scripts that flood the system | Limits for each person: 60 new tickets and replies a minute, 30 uploads a minute, two exports and two bulk changes at once |
 | Password guessing | Five failures lock an account for 5 minutes, counted atomically so parallel guesses all count. At most 30 attempts per minute per IP address |
 | Finding out who has an account | Sign-in gives one answer, in the same time, for an unknown address, a wrong password and a locked account. Registration does reveal that an address is taken |
 | SQL injection | Parameterised queries; sort and filter names map through an allowlist to expressions |
@@ -95,7 +98,7 @@ Permissions are not stored in the JWT. They are read per request through a short
 | Someone changes a ticket during a bulk change | Each ticket carries the version the user saw. A mismatch leaves that ticket alone and is reported | |
 | A client retries a create | `Idempotency-Key` row inserted in the same transaction as the work | [0006](adr/0006-outbox-and-idempotency.md) |
 | A crash between save and notify | Transactional outbox: at-least-once delivery with idempotent consumers | [0006](adr/0006-outbox-and-idempotency.md) |
-| Two API instances run the same job | `FOR UPDATE SKIP LOCKED` when claiming; the work and the end of the claim are one transaction | [0009](adr/0009-sla-tracking-and-automation.md) |
+| Two API instances run the same job | `FOR UPDATE SKIP LOCKED` when claiming; the work and the end of the claim are one transaction | [0006](adr/0006-outbox-and-idempotency.md), [0009](adr/0009-sla-tracking-and-automation.md) |
 | A policy changes while tickets change | Advisory lock: shared for tickets, exclusive for policies and hours | [0009](adr/0009-sla-tracking-and-automation.md) |
 
 The ticket change, its history row and its outbox message always share one transaction. `Ticket` records its own history when a method changes it, and an interceptor adds one outbox message per new history entry.
@@ -122,11 +125,29 @@ The ticket change, its history row and its outbox message always share one trans
 | `TicketAutomationInterceptor` | Queues an `automation_events` row when a person opens a ticket or changes its priority, department or category |
 | `SlaMonitor` | Marks approaching and missed deadlines, and queues escalations |
 | `AutomationRunner` | Takes one event at a time and runs rules or escalations |
-| `AutomationWorker` | Runs both every 5 seconds in every instance. Survives a database outage, logs it once, and stops with the host |
+| `AutomationWorker` | Runs both every 5 seconds in every instance |
 
 To add a condition or an action to rules, extend `RuleFacts` or `WorkflowRuleTerms` and `AutomationRunner.ApplyAsync`. Changes must go through the methods of `Ticket` with a null actor, which keeps them from starting rules.
 
-Tests switch the worker off (`Automation:Enabled=false`) and call the jobs themselves. Tests that need the worker have a database of their own (`JobsDatabase`), because the jobs look at the whole database. A test host must be started before several threads use it: `WebApplicationFactory` otherwise starts one server for each thread and forgets all but one.
+Tests switch the workers off (`Automation:Enabled=false`) and call the jobs themselves. Tests that need the worker have a database of their own (`JobsDatabase`), because the jobs look at the whole database. A test host must be started before several threads use it: `WebApplicationFactory` otherwise starts one server for each thread and forgets all but one.
+
+## Background jobs
+
+Three workers run in every instance: `AutomationWorker` (above), `OutboxWorker` and `CleanupWorker`. Each has its own loop, so a long clean-up does not delay a deadline. `PollingWorker`, their base, survives a database outage, logs it once, and stops with the host.
+
+| Part | Job |
+| --- | --- |
+| `QueuedWork` (Domain) | Attempts, waiting time and giving up, for both queues |
+| `QueueRunner<TWork>` | Claims one piece of work, does it and settles it in one transaction. `AutomationRunner` and `OutboxDispatcher` add only the work itself |
+| `OutboxDispatcher` | Hands each message to every `IOutboxConsumer` that wants its type ([ADR 0006](adr/0006-outbox-and-idempotency.md)) |
+| `CleanupJob` | Deletes old rows, 1,000 at a time |
+| `FailedWorkHandler` | Lists what was given up in both queues, and has it tried again |
+
+**To add a consumer**, implement `IOutboxConsumer` and register it in `AddApplication`. Add rows through the context and do not save. Respect `IsInternal`, and expect `ActorId` to be null.
+
+## Audit log
+
+What happens to tickets reaches `audit_log` through the outbox. Everything else is recorded by its handler with `AuditTrail.Record`, before saving and in the same transaction. To record a new action, add it to `AuditActions`, and compare the fields that matter with `AuditFields.Compare`. Never pass on whole entities: only fields that are written out can be kept free of secrets.
 
 ## Bulk changes
 
@@ -148,13 +169,15 @@ Tests switch the worker off (`Automation:Enabled=false`) and call the jobs thems
 
 ## Caching
 
-`HybridCache` keeps a 30-second in-memory copy in front of Redis and merges concurrent misses for one key into a single load. [ADR 0003](adr/0003-hybrid-cache.md) covers the trade-offs.
+`HybridCache` reads and writes Redis, and merges concurrent misses for one key into a single load. [ADR 0003](adr/0003-hybrid-cache.md) covers the trade-offs.
 
 | Data | Key | Lifetime | Invalidated by |
 | --- | --- | --- | --- |
-| Departments, teams, categories | `ref:{org}:…` | 10 min | Any write to that type |
-| User roles, permissions and security stamp | `perm:{user}` | 60 s, Redis only | Sign-in, password change. Role changes will invalidate it from Phase 8 |
-| Dashboard aggregates | `dash:{org}:{scope}:{report}:{from}-{to}` | 60 s | Expiry only |
+| Departments, teams, categories | `ref:{org}:…` | 10 min | `ReferenceDataReader.ForgetAsync`, after every write to them. The screens for that come in Phase 8 |
+| User roles, permissions and security stamp | `perm:{user}` | 60 s | Sign-in, password change. Changes of roles from Phase 8, with `IUserAccessReader.GetFreshAsync` |
+| Dashboard aggregates | `dash:{org}:{scope}:{report}:{from}-{to}` | 60 s, and 30 s in memory | Expiry only |
+
+Only the dashboard keeps anything in memory. An entry there would survive an invalidation by another instance.
 
 Tickets are never cached: they change constantly, and stale status misleads agents. The dashboard's recent activity and the queues are not cached either.
 
@@ -172,8 +195,11 @@ Tickets are never cached: they change constantly, and stale status misleads agen
 - Serilog writes readable text in development and compact JSON elsewhere.
 - `/health/live` checks only the process. `/health/ready` returns 503 when the database is down. A cache outage reports Degraded with 200, because the API still works.
 - Probes use their own connection with a 3-second limit. Going through EF Core made a failed probe take 12 seconds, because it applied the retry policy.
-- Correlation IDs come from the W3C trace ID, so adding OpenTelemetry later needs no change to them.
-- The audit log is a database table, separate from operational logs.
+- **OpenTelemetry** is built in and off. With `OTEL_EXPORTER_OTLP_ENDPOINT` set, the API sends traces and metrics to that collector: requests, SQL statements without their values, each piece of background work, and the .NET runtime. Without it, nothing is collected. Logs stay with Serilog.
+- `NexusTelemetry` holds the application's own traces and metrics: work done, how late it was, failures, and rows removed by the clean-up.
+- Correlation IDs come from the W3C trace ID, so a log line, an error message and a trace carry the same one.
+- A Redis outage is logged once when it begins and once when it ends.
+- The [audit log](#audit-log) is a database table, separate from operational logs.
 
 ## Testing
 

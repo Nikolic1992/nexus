@@ -66,6 +66,8 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options)
 
     public DbSet<AutomationEvent> AutomationEvents => Set<AutomationEvent>();
 
+    public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
+
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();

@@ -54,6 +54,10 @@ public sealed class SlaTracker(IApplicationDbContext db, IAutomationSql sql)
     /// Runs a change to policies or hours and brings every unfinished ticket in line with it. What tickets
     /// have used so far stays counted by the old hours. Tickets without targets get them, from now on.
     /// </summary>
+    /// <remarks>
+    /// Everybody who changes a ticket waits meanwhile, and there can be tens of thousands of tickets. The
+    /// targets are therefore written in a few large statements, without the change tracker.
+    /// </remarks>
     public async Task<T> ChangeRulesAsync<T>(
         Guid organizationId, DateTimeOffset now, Func<Task<T>> change, CancellationToken cancellationToken)
     {
@@ -77,17 +81,19 @@ public sealed class SlaTracker(IApplicationDbContext db, IAutomationSql sql)
                 db.TicketComments.Any(c => c.TicketId == t.Id && !c.IsInternal && c.AuthorId != t.RequesterId)))
             .ToListAsync(cancellationToken);
         var tracking = (await db.SlaTracking
+            .AsNoTracking()
             .Where(s => db.Tickets.Any(t =>
                 t.Id == s.TicketId && t.OrganizationId == organizationId && t.DeletedAt == null
                 && t.Status != TicketStatus.Resolved && t.Status != TicketStatus.Closed))
             .ToListAsync(cancellationToken))
             .ToLookup(s => s.TicketId);
 
-        foreach (var ticket in tickets)
-        {
-            Apply(rules.Follow(ticket, [.. tracking[ticket.TicketId]], now, Calendars(before)), now);
-        }
+        var previous = Calendars(before);
+        var changes = tickets.ConvertAll(ticket => rules.Follow(ticket, [.. tracking[ticket.TicketId]], now, previous));
 
+        await sql.DeleteTrackingAsync([.. changes.SelectMany(c => c.Removed)], cancellationToken);
+        await sql.SaveTrackingAsync([.. changes.SelectMany(c => c.Added.Concat(c.Changed))], cancellationToken);
+        db.TicketHistory.AddRange(changes.SelectMany(c => c.Missed).Select(t => BreachEntry(t, now)));
         await db.SaveChangesAsync(cancellationToken);
         return result;
     }

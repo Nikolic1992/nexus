@@ -19,10 +19,10 @@ Requests to internal departments arrive by email, chat and in person. Nobody can
 | `tickets.read`, `.create`, `.reopen` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `tickets.update`, `.assign`, `.close` | | ✓ | ✓ | ✓ | ✓ |
 | `reports.read` | | | ✓ | ✓ | ✓ |
-| `tickets.delete`, `users.manage`, `departments.manage`, `sla.manage` | | | | ✓ | ✓ |
+| `tickets.delete`, `users.manage`, `departments.manage`, `sla.manage`, `audit.read`, `operations.manage` | | | | ✓ | ✓ |
 | `settings.manage` | | | | | ✓ |
 
-These are the starting values. They live in the database and can be changed; seeding again does not undo a change. A permission says what someone may do, and the "Sees" column says to which tickets.
+These are the starting values. They live in the database and can be changed; seeding again does not undo a change. A permission says what someone may do, and the "Sees" column says to which tickets. `audit.read` works only for roles that see the whole organisation. `operations.manage` covers background work that failed.
 
 Self-registration always creates a Requester. Only an administrator can grant any other role.
 
@@ -53,7 +53,7 @@ The domain model enforces this table, and the API returns the allowed next statu
 
 ## Quality targets
 
-These are design targets. Phase 7 measures them against a seeded volume of 100,000 tickets.
+Phase 7 measured the times with 100,000 tickets: [Performance](performance.md).
 
 | Area | Target |
 | --- | --- |

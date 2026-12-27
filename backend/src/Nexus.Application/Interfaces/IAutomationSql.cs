@@ -1,3 +1,4 @@
+using Nexus.Application.Common;
 using Nexus.Domain.Entities;
 
 namespace Nexus.Application.Interfaces;
@@ -17,6 +18,7 @@ public interface IAutomationSql
     /// Whoever changes a policy or the hours takes it alone, and can then bring all open tickets in line
     /// without missing one that is being created at that moment.
     /// </summary>
+    /// <exception cref="BusyException">The wait was too long.</exception>
     Task LockRulesAsync(bool exclusive, CancellationToken cancellationToken);
 
     /// <summary>Loads a ticket's targets as they are now and keeps others from changing them.</summary>
@@ -28,9 +30,12 @@ public interface IAutomationSql
     /// </summary>
     Task<List<SlaTracking>> ClaimDueAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken);
 
-    /// <summary>Claims the oldest event that is due and that no other instance holds.</summary>
-    Task<AutomationEvent?> ClaimEventAsync(DateTimeOffset now, CancellationToken cancellationToken);
+    /// <summary>
+    /// Adds or replaces any number of targets. Only for the holder of the exclusive lock on the rules, who has
+    /// read them after taking it.
+    /// </summary>
+    Task SaveTrackingAsync(IReadOnlyCollection<SlaTracking> targets, CancellationToken cancellationToken);
 
-    /// <summary>Waits for one event and locks it. Null when it no longer exists.</summary>
-    Task<AutomationEvent?> LockEventAsync(Guid eventId, CancellationToken cancellationToken);
+    /// <summary>Under the same condition.</summary>
+    Task DeleteTrackingAsync(IReadOnlyCollection<SlaTracking> targets, CancellationToken cancellationToken);
 }

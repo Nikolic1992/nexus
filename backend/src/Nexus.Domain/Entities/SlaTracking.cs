@@ -62,14 +62,15 @@ public sealed class SlaTracking
     /// <param name="counted">The working hours that applied until now.</param>
     /// <param name="phase">What the ticket's status means for this target.</param>
     /// <param name="now">The present. <see cref="BreachIfDue"/> has to be asked first.</param>
-    internal void Follow(SlaTerms? terms, WorkingCalendar? counted, SlaPhase phase, DateTimeOffset now)
+    /// <returns>Whether anything is different now.</returns>
+    internal bool Follow(SlaTerms? terms, WorkingCalendar? counted, SlaPhase phase, DateTimeOffset now)
     {
         if (CompletedAt is not null)
         {
             // The first response cannot happen again. A resolution is withdrawn when the ticket is reopened.
             if (phase == SlaPhase.Finished || Kind == SlaKind.FirstResponse)
             {
-                return;
+                return false;
             }
 
             CompletedAt = null;
@@ -90,6 +91,12 @@ public sealed class SlaTracking
             Count(counted, now);
             Enter(phase, terms, now);
         }
+        else
+        {
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>Returns true when the deadline has passed and was not marked as missed before.</summary>

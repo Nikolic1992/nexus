@@ -31,6 +31,19 @@ public sealed record SlaTargetItem(
     DateTimeOffset? CompletedAt,
     int? RemainingMinutes);
 
+/// <summary>The open targets of one ticket, summed up by the database.</summary>
+internal sealed class OpenTargets
+{
+    public required Guid TicketId { get; init; }
+
+    /// <summary>The next deadline. Null while every clock is paused.</summary>
+    public DateTimeOffset? DueAt { get; init; }
+
+    public DateTimeOffset? WarnAt { get; init; }
+
+    public required bool IsRunning { get; init; }
+}
+
 /// <summary>
 /// The one definition of the states, once for rows in memory and once as a query. A deadline counts as
 /// missed from its very moment on, whether or not the background job has already noticed.
@@ -66,6 +79,21 @@ internal static class SlaStates
         RemainingOf(target));
 
     /// <summary>
+    /// One row for each ticket with an open target. Those are few, however many tickets there are, so it is
+    /// quicker to add them all up once than to look for the targets of each ticket.
+    /// </summary>
+    public static IQueryable<OpenTargets> OpenTargets(this IApplicationDbContext db) => db.SlaTracking
+        .Where(s => s.CompletedAt == null)
+        .GroupBy(s => s.TicketId)
+        .Select(g => new OpenTargets
+        {
+            TicketId = g.Key,
+            DueAt = g.Min(s => s.DueAt),
+            WarnAt = g.Min(s => s.WarnAt),
+            IsRunning = g.Count(s => s.PausedAt == null) > 0,
+        });
+
+    /// <summary>
     /// Tickets in any of these states. Leaves out tickets that the viewer only requested, so that filtering
     /// tells them no more than the ticket does.
     /// </summary>
@@ -78,13 +106,12 @@ internal static class SlaStates
 
         return tickets
             .Where(t => viewer.SeesWholeOrganization || viewer.DepartmentIds.Contains(t.DepartmentId))
-            .Where(t => db.SlaTracking.Any(s => s.TicketId == t.Id && s.CompletedAt == null))
-            .Select(t => new
+            .Join(db.OpenTargets(), t => t.Id, o => o.TicketId, (t, o) => new
             {
                 Ticket = t,
-                IsBreached = db.SlaTracking.Any(s => s.TicketId == t.Id && s.CompletedAt == null && s.DueAt <= now),
-                IsAtRisk = db.SlaTracking.Any(s => s.TicketId == t.Id && s.CompletedAt == null && s.WarnAt <= now),
-                IsRunning = db.SlaTracking.Any(s => s.TicketId == t.Id && s.CompletedAt == null && s.PausedAt == null),
+                IsBreached = o.DueAt <= now,
+                IsAtRisk = o.WarnAt <= now,
+                o.IsRunning,
             })
             .Where(x =>
                 (breached && x.IsBreached)

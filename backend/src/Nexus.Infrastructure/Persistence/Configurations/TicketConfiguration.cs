@@ -58,9 +58,10 @@ internal sealed class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.HasIndex(t => new { t.OrganizationId, t.UpdatedAt }).IsDescending(false, true).HasFilter(NotDeleted);
         builder.HasIndex(t => new { t.RequesterId, t.UpdatedAt }).IsDescending(false, true).HasFilter(NotDeleted);
         builder.HasIndex(t => new { t.AssigneeId, t.Status }).HasFilter(NotDeleted);
-        builder.HasIndex(t => new { t.DepartmentId, t.Priority, t.CreatedAt })
-            .HasDatabaseName("ix_tickets_unassigned")
-            .HasFilter($"assignee_id IS NULL AND {NotDeleted} AND status NOT IN ('Resolved', 'Closed')");
+        // What is still open: queues, overdue tickets and the dashboard. It stays small while the table grows.
+        builder.HasIndex(t => new { t.DepartmentId, t.TeamId })
+            .HasDatabaseName("ix_tickets_open")
+            .HasFilter($"{NotDeleted} AND status NOT IN ('Resolved', 'Closed')");
         builder.HasIndex(SearchVector).HasMethod("gin");
     }
 }

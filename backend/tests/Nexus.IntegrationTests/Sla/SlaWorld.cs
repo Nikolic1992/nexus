@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Application.Common;
 using Nexus.Application.Features.Automation;
+using Nexus.Application.Features.Messaging;
 using Nexus.Application.Features.Sla;
 using Nexus.Application.Features.Tickets;
 using Nexus.Domain.Entities;
@@ -91,6 +92,14 @@ internal static class SlaWorld
         }
 
         while (await RunAsync<AutomationRunner>(host, job => job.RunNextAsync(Cancellation)))
+        {
+        }
+    }
+
+    /// <summary>Delivers all messages that are due.</summary>
+    public static async Task DeliverAsync(this WebApplicationFactory<Program> host)
+    {
+        while (await RunAsync<OutboxDispatcher>(host, job => job.RunNextAsync(Cancellation)))
         {
         }
     }

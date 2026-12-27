@@ -33,6 +33,9 @@ internal static class TicketRows
         from ticket in tickets
         join department in db.Departments on ticket.DepartmentId equals department.Id
         join requester in db.Users on ticket.RequesterId equals requester.Id
+        // PostgreSQL leaves this out when the list is not sorted by it.
+        join targets in db.OpenTargets() on ticket.Id equals targets.TicketId into found
+        from open in found.DefaultIfEmpty()
         from team in db.Teams.Where(t => t.Id == ticket.TeamId).DefaultIfEmpty()
         from assignee in db.Users.Where(u => u.Id == ticket.AssigneeId).DefaultIfEmpty()
         select new TicketRow
@@ -42,10 +45,7 @@ internal static class TicketRows
             Requester = requester,
             Team = team,
             Assignee = assignee,
-            SlaDueAt = db.SlaTracking
-                .Where(s => s.TicketId == ticket.Id && s.CompletedAt == null
-                    && (viewer.SeesWholeOrganization || viewer.DepartmentIds.Contains(ticket.DepartmentId)))
-                .Min(s => s.DueAt),
+            SlaDueAt = viewer.SeesWholeOrganization || viewer.DepartmentIds.Contains(ticket.DepartmentId) ? open!.DueAt : null,
         };
 
     /// <summary>

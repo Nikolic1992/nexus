@@ -14,7 +14,9 @@ public sealed class DashboardCache(HybridCache cache, IServiceScopeFactory scope
     private static readonly HybridCacheEntryOptions Options = new()
     {
         Expiration = TimeSpan.FromSeconds(60),
+        // Numbers are never withdrawn, they only expire, so an instance may keep them in memory as well.
         LocalCacheExpiration = TimeSpan.FromSeconds(30),
+        Flags = HybridCacheEntryFlags.None,
     };
 
     /// <param name="viewer">Whose tickets the report is about.</param>

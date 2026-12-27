@@ -353,7 +353,8 @@ public sealed class BulkTicketsTests(NexusApiFactory factory)
         var key = NewKey();
         var body = new { tickets = Refs(tickets), status = "Open" };
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => BulkAsync(agent, body, key)));
+        // Two, because one person may not run more bulk changes at a time.
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => BulkAsync(agent, body, key)));
 
         Assert.All(results, r => Assert.Equal((12, 12, 0), (r.Total, r.Changed, r.Failures.Count)));
 

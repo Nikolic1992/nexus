@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Identity;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Audit;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
+using Nexus.Domain.Entities;
 
 namespace Nexus.Application.Features.Auth;
 
@@ -9,7 +11,8 @@ public sealed class ChangePasswordHandler(
     IApplicationDbContext db,
     UserManager<ApplicationUser> userManager,
     PasswordVerifier passwordVerifier,
-    ISessionService sessions)
+    ISessionService sessions,
+    AuditTrail audit)
 {
     /// <summary>
     /// Ends every session, because a password is often changed after someone else has learnt it, and
@@ -37,6 +40,10 @@ public sealed class ChangePasswordHandler(
                 }
 
                 await sessions.RevokeAllAsync(userId, ct);
+                audit.Record(
+                    current.OrganizationId, userId, AuditActions.PasswordChanged,
+                    new AuditSubject(AuditEntities.User, userId, current.DisplayName));
+                await db.SaveChangesAsync(ct);
                 return current.SecurityStamp;
             },
             cancellationToken);

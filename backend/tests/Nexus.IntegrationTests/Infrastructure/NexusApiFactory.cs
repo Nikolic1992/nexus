@@ -85,8 +85,11 @@ public sealed class NexusApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("Auth:SigningKey", SigningKey);
         builder.UseSetting("FileStorage:RootPath", AttachmentFolder);
 
-        // Every test shares one address, so the limit is raised here and has a test of its own.
+        // Every test shares one address, and some act faster than any person, so the limits are raised here and
+        // have tests of their own.
         builder.UseSetting("RateLimiting:CredentialAttemptsPerMinute", "100000");
+        builder.UseSetting("RateLimiting:SubmissionsPerMinute", "100000");
+        builder.UseSetting("RateLimiting:UploadsPerMinute", "100000");
 
         // Tests that are about the background jobs start them themselves, so that nothing changes under the others.
         builder.UseSetting("Automation:Enabled", "false");

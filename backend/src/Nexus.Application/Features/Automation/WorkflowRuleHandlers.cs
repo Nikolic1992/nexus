@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Audit;
 using Nexus.Application.Features.Sla;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Interfaces;
@@ -86,7 +88,7 @@ internal sealed class WorkflowRuleRequestValidator : AbstractValidator<WorkflowR
 }
 
 public sealed class WorkflowRuleHandler(
-    IApplicationDbContext db, IAutomationSql sql, TicketViewerReader viewers, TicketReferences references)
+    IApplicationDbContext db, IAutomationSql sql, TicketViewerReader viewers, TicketReferences references, AuditTrail audit)
 {
     internal static readonly SortMap<WorkflowRule> Sorting = new SortMap<WorkflowRule>()
         .Add("position", r => r.Position)
@@ -160,6 +162,7 @@ public sealed class WorkflowRuleHandler(
     public Task<WorkflowRuleItem> CreateAsync(Guid userId, WorkflowRuleRequest request, CancellationToken cancellationToken) =>
         SaveAsync(
             userId,
+            null,
             async (viewer, ct) =>
             {
                 var rule = WorkflowRule.Create(viewer.OrganizationId, await ResolveAsync(viewer, request, null, ct));
@@ -172,6 +175,7 @@ public sealed class WorkflowRuleHandler(
         Guid userId, Guid id, WorkflowRuleRequest request, CancellationToken cancellationToken) =>
         SaveAsync(
             userId,
+            id,
             async (viewer, ct) =>
             {
                 var rule = await FindAsync(viewer, id, request.Version, ct);
@@ -184,12 +188,17 @@ public sealed class WorkflowRuleHandler(
     public async Task DeleteAsync(Guid userId, Guid id, int version, CancellationToken cancellationToken)
     {
         var viewer = await viewers.GetAsync(userId, cancellationToken);
-        db.WorkflowRules.Remove(await FindAsync(viewer, id, version, cancellationToken));
+        var rule = await FindAsync(viewer, id, version, cancellationToken);
+        Audit(viewer, id, (await ToItemsAsync([rule], cancellationToken))[0], null);
+        db.WorkflowRules.Remove(rule);
         await db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<WorkflowRuleItem> SaveAsync(
-        Guid userId, Func<TicketViewer, CancellationToken, Task<WorkflowRule>> change, CancellationToken cancellationToken)
+        Guid userId,
+        Guid? existing,
+        Func<TicketViewer, CancellationToken, Task<WorkflowRule>> change,
+        CancellationToken cancellationToken)
     {
         var viewer = await viewers.GetAsync(userId, cancellationToken);
 
@@ -198,12 +207,38 @@ public sealed class WorkflowRuleHandler(
             {
                 // One change after the other, so that two rules cannot take the same name at once.
                 await sql.LockRulesAsync(exclusive: true, ct);
+                var current = await db.WorkflowRules.AsNoTracking().Where(r => r.Id == existing).ToListAsync(ct);
+                var before = (await ToItemsAsync(current, ct)).FirstOrDefault();
                 var rule = await change(viewer, ct);
                 await db.SaveChangesAsync(ct);
-                return (await ToItemsAsync([rule], ct))[0];
+                var after = (await ToItemsAsync([rule], ct))[0];
+                Audit(viewer, rule.Id, before, after);
+                await db.SaveChangesAsync(ct);
+                return after;
             },
             cancellationToken);
     }
+
+    private void Audit(TicketViewer viewer, Guid id, WorkflowRuleItem? before, WorkflowRuleItem? after) => audit.Record(
+        viewer.OrganizationId,
+        viewer.UserId,
+        before is null ? AuditActions.WorkflowRuleCreated
+            : after is null ? AuditActions.WorkflowRuleDeleted : AuditActions.WorkflowRuleChanged,
+        new AuditSubject(AuditEntities.WorkflowRule, id, (after ?? before)!.Name),
+        AuditFields.Compare(Describe(before), Describe(after)));
+
+    private static AuditFields? Describe(WorkflowRuleItem? rule) => rule is null
+        ? null
+        : new AuditFields()
+            .Add("name", rule.Name)
+            .Add("active", rule.IsActive ? "yes" : "no")
+            .Add("position", rule.Position.ToString(CultureInfo.InvariantCulture))
+            .Add("department", rule.Department?.Name)
+            .Add("category", rule.Category?.Name)
+            .Add("priorities", string.Join(", ", rule.Priorities))
+            .Add("team", rule.Team?.Name)
+            .Add("assignee", rule.Assignee?.DisplayName)
+            .Add("setPriority", rule.SetPriority?.ToString());
 
     private async Task<WorkflowRule> FindAsync(TicketViewer viewer, Guid id, int version, CancellationToken cancellationToken)
     {

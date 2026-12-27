@@ -32,8 +32,7 @@ public sealed class DashboardSummaryHandler(DashboardCache cache, TicketViewerRe
                     Overdue = g.Count(t => t.DueAt < now),
                 })
                 .SingleOrDefaultAsync(ct);
-            var current = await ResolvedAsync(tickets, period.Start, period.End, ct);
-            var previous = await ResolvedAsync(tickets, period.PreviousStart, period.PreviousEnd, ct);
+            var (current, previous) = await ResolvedAsync(tickets, period, ct);
 
             return new DashboardSummary(
                 PeriodInfo.Of(period),
@@ -42,11 +41,7 @@ public sealed class DashboardSummaryHandler(DashboardCache cache, TicketViewerRe
                     await tickets.CreatedWithin(period.PreviousStart, period.PreviousEnd).CountAsync(ct)),
                 new ComparedCount(current.Count, previous.Count),
                 new ComparedDuration(current.Minutes, previous.Minutes),
-                worksSomewhere
-                    ? new ComparedCompliance(
-                        await TargetsAsync(db, viewer, period.Start, period.End, now, ct),
-                        await TargetsAsync(db, viewer, period.PreviousStart, period.PreviousEnd, now, ct))
-                    : null,
+                worksSomewhere ? await TargetsAsync(db, viewer, period, now, ct) : null,
                 open?.Count ?? 0,
                 open?.Unassigned ?? 0,
                 open?.Overdue ?? 0,
@@ -59,34 +54,57 @@ public sealed class DashboardSummaryHandler(DashboardCache cache, TicketViewerRe
     /// Only tickets of the departments the viewer works in. Targets are not for requesters, not even as a
     /// percentage of their own tickets.
     /// </summary>
-    private static async Task<SlaCount> TargetsAsync(
+    private static async Task<ComparedCompliance> TargetsAsync(
         IApplicationDbContext db,
         TicketViewer viewer,
-        DateTimeOffset start,
-        DateTimeOffset end,
+        DashboardPeriod period,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var targets = db.SlaTracking.Where(s => db.Tickets.HandledBy(viewer).Any(t => t.Id == s.TicketId));
+        var (start, end, previousStart, previousEnd) = (period.Start, period.End, period.PreviousStart, period.PreviousEnd);
 
-        return new SlaCount(
-            await targets.CountAsync(
-                s => s.BreachedAt == null && s.CompletedAt >= start && s.CompletedAt < end, cancellationToken),
-            await targets.CountAsync(
-                s => (s.BreachedAt != null || (s.CompletedAt == null && s.DueAt <= now)) && s.DueAt >= start && s.DueAt < end,
-                cancellationToken));
-    }
-
-    private static async Task<(int Count, double? Minutes)> ResolvedAsync(
-        IQueryable<Ticket> tickets, DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)
-    {
-        var resolved = await tickets
-            .ResolvedWithin(start, end)
+        // All four numbers in one pass over the targets.
+        var counts = await db.SlaTracking
+            .Where(s => db.Tickets.HandledBy(viewer).Any(t => t.Id == s.TicketId))
+            .Select(s => new
+            {
+                MetAt = s.BreachedAt == null ? s.CompletedAt : null,
+                MissedAt = s.BreachedAt != null || (s.CompletedAt == null && s.DueAt <= now) ? s.DueAt : null,
+            })
+            .Where(s => (s.MetAt >= previousStart && s.MetAt < end) || (s.MissedAt >= previousStart && s.MissedAt < end))
             .GroupBy(_ => 1)
-            .Select(g => new { Count = g.Count(), Minutes = g.Average(t => (t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes) })
+            .Select(g => new
+            {
+                Met = g.Count(s => s.MetAt >= start && s.MetAt < end),
+                Missed = g.Count(s => s.MissedAt >= start && s.MissedAt < end),
+                MetBefore = g.Count(s => s.MetAt >= previousStart && s.MetAt < previousEnd),
+                MissedBefore = g.Count(s => s.MissedAt >= previousStart && s.MissedAt < previousEnd),
+            })
             .SingleOrDefaultAsync(cancellationToken);
 
-        return resolved is null ? (0, null) : (resolved.Count, resolved.Minutes);
+        return new ComparedCompliance(
+            new SlaCount(counts?.Met ?? 0, counts?.Missed ?? 0),
+            new SlaCount(counts?.MetBefore ?? 0, counts?.MissedBefore ?? 0));
+    }
+
+    private static async Task<((int Count, double? Minutes) Current, (int Count, double? Minutes) Previous)> ResolvedAsync(
+        IQueryable<Ticket> tickets, DashboardPeriod period, CancellationToken cancellationToken)
+    {
+        // Named, so that the query has parameters and not the period.
+        var (start, end, previousStart, previousEnd) = (period.Start, period.End, period.PreviousStart, period.PreviousEnd);
+        var resolved = await tickets
+            .ResolvedWithin(previousStart, end)
+            .Where(t => t.ResolvedAt >= start || t.ResolvedAt < previousEnd)
+            .GroupBy(t => t.ResolvedAt >= start)
+            .Select(g => new
+            {
+                IsCurrent = g.Key,
+                Count = g.Count(),
+                Minutes = g.Average(t => (double?)(t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes),
+            })
+            .ToDictionaryAsync(g => g.IsCurrent, g => (g.Count, g.Minutes), cancellationToken);
+
+        return (resolved.GetValueOrDefault(true), resolved.GetValueOrDefault(false));
     }
 }
 

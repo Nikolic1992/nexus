@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Nexus.Application.Common;
 using Nexus.Application.Features.Sla;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Interfaces;
@@ -12,52 +13,29 @@ namespace Nexus.Application.Features.Automation;
 /// Works through the automation events: workflow rules for tickets that people opened or changed, and
 /// escalations for targets that are close or missed.
 /// </summary>
-/// <remarks>
-/// Claiming the event, changing the ticket, recording it and deleting the event are one transaction. An
-/// event is therefore dealt with completely or not at all, by one instance (ADR 0009).
-/// </remarks>
-public sealed partial class AutomationRunner(
+public sealed class AutomationRunner(
     IApplicationDbContext db,
-    IAutomationSql sql,
+    IQueueSql queue,
     SlaTracker sla,
     TicketReferences references,
     TimeProvider timeProvider,
-    ILogger<AutomationRunner> logger)
+    ILogger<AutomationRunner> logger) : QueueRunner<AutomationEvent>(db, queue, timeProvider, logger)
 {
-    /// <summary>Returns false when nothing is waiting.</summary>
-    public async Task<bool> RunNextAsync(CancellationToken cancellationToken)
+    private readonly IApplicationDbContext db = db;
+
+    protected override async Task HandleAsync(AutomationEvent work, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        Guid? claimed = null;
-
-        try
-        {
-            return await db.ExecuteInTransactionAsync(
-                async ct =>
-                {
-                    var now = timeProvider.GetUtcNow();
-
-                    if (await sql.ClaimEventAsync(now, ct) is not { } next)
-                    {
-                        return false;
-                    }
-
-                    claimed = next.Id;
-                    await HandleAsync(next, now, ct);
-                    db.AutomationEvents.Remove(next);
-                    await db.SaveChangesAsync(ct);
-                    return true;
-                },
-                cancellationToken);
-        }
-        catch (Exception exception) when (claimed is not null && !cancellationToken.IsCancellationRequested)
-        {
-            // Among others a person who saved the ticket at the same moment. The next attempt sees their change.
-            await PostponeAsync(claimed.Value, exception, cancellationToken);
-            return true;
-        }
+        await RunAsync(work, now, cancellationToken);
+        db.AutomationEvents.Remove(work);
     }
 
-    private async Task HandleAsync(AutomationEvent next, DateTimeOffset now, CancellationToken cancellationToken)
+    protected override void OnGivenUp(AutomationEvent work, DateTimeOffset now) =>
+        db.TicketHistory.Add(TicketHistoryEntry.Create(
+            work.TicketId, actorId: null, TicketAction.AutomationFailed, now,
+            [new TicketChange("reason", null, "An unexpected error. An administrator can have it tried again.")],
+            isInternal: true));
+
+    private async Task RunAsync(AutomationEvent next, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var ticket = await db.Tickets
             .Include(t => t.Tags)
@@ -202,54 +180,4 @@ public sealed partial class AutomationRunner(
             db.TicketHistory.Add(TicketHistoryEntry.Create(ticket.Id, actorId: null, action, now, details, isInternal: true));
         }
     }
-
-    private async Task PostponeAsync(Guid eventId, Exception exception, CancellationToken cancellationToken)
-    {
-        var isLast = await db.ExecuteInTransactionAsync(
-            async ct =>
-            {
-                var now = timeProvider.GetUtcNow();
-
-                if (await sql.LockEventAsync(eventId, ct) is not { FailedAt: null } postponed)
-                {
-                    return false;
-                }
-
-                var isLast = postponed.Postpone(now);
-
-                if (isLast)
-                {
-                    db.TicketHistory.Add(TicketHistoryEntry.Create(
-                        postponed.TicketId, actorId: null, TicketAction.AutomationFailed, now,
-                        [new TicketChange("reason", null, "An unexpected error. An administrator can find it in the log.")],
-                        isInternal: true));
-                }
-
-                await db.SaveChangesAsync(ct);
-                return isLast;
-            },
-            cancellationToken);
-
-        if (isLast)
-        {
-            LogGivenUp(exception, eventId);
-        }
-        else if (exception is DbUpdateConcurrencyException)
-        {
-            LogConflict(eventId);
-        }
-        else
-        {
-            LogPostponed(exception, eventId);
-        }
-    }
-
-    [LoggerMessage(LogLevel.Error, "Automation event {EventId} failed for the last time and was put aside")]
-    private partial void LogGivenUp(Exception exception, Guid eventId);
-
-    [LoggerMessage(LogLevel.Warning, "Automation event {EventId} failed and will be tried again")]
-    private partial void LogPostponed(Exception exception, Guid eventId);
-
-    [LoggerMessage(LogLevel.Information, "Automation event {EventId} met a change by somebody else and will be tried again")]
-    private partial void LogConflict(Guid eventId);
 }

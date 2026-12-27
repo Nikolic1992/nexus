@@ -11,11 +11,11 @@
 | 4 ✅ | Dashboard | Every number matches a query over seeded data; users see only their scope |
 | 5 ✅ | Shared table, bulk actions, saved views, CSV | Export equals the filtered list, streams, and escapes formulas |
 | 6 ✅ | SLA and workflow engine | Tests cover weekends, holidays, daylight saving changes and pauses; two instances never do anything twice |
-| 7 | Outbox dispatcher hardening, caching, query tuning | Targets measured on 100,000 tickets |
+| 7 ✅ | Outbox dispatcher, audit log, clean-up, caching, query tuning | Targets [measured](performance.md) on 100,000 tickets; tests cover crashes, broken messages, two instances and a cache outage |
 | 8 | Notifications and administration | A retried event never notifies twice |
 | 9 | Security, accessibility and performance review; CI | Checklist closed |
 
-**One change to the original order.** The spec puts concurrency, idempotency, audit and outbox in Phase 7. Each affects the ticket table and every ticket command, so adding them later would mean rewriting Phase 3. They are built with the first ticket command instead. Phase 7 keeps the dispatcher hardening, measurement and tuning.
+**One change to the original order.** The spec puts concurrency, idempotency, audit and outbox in Phase 7. Each affects the ticket table and every ticket command, so adding them later would mean rewriting Phase 3. They are built with the first ticket command instead. Phase 7 added the dispatcher, the audit log, measurement and tuning.
 
 ## Where the spec conflicts with itself or with current tools
 
@@ -48,13 +48,11 @@
 
 | Limit | Why | When it changes |
 | --- | --- | --- |
-| Outbox messages are written but nobody reads them yet | The dispatcher belongs to Phase 7, its first consumer to Phase 8 | Phase 7 |
 | Search covers number, subject and description, not comments. It matches word beginnings and knows no word forms | Finding a ticket through an internal note would reveal the note. Word forms depend on the language of each ticket | When someone needs it |
 | No screen for teams, members and categories | Administration is Phase 8. `--seed` creates teams and categories for departments that have none | Phase 8 |
 | An attachment or comment cannot be edited or removed | Not in the requirements. Deleting the ticket hides both | When it is asked for |
 | Two simultaneous uploads can exceed 50 files by one or two | The limit guards against abuse, so it is not worth a lock | Not planned |
 | Files are not scanned for viruses | Needs a scanning service | Phase 9 decides |
-| Speed has not been measured systematically with many tickets | Exports, bulk changes and a few lists were timed on 300,000 tickets in Phase 5. The rest needs the same | Phase 7 |
 
 ## Known limits of lists, bulk changes and exports
 
@@ -78,8 +76,19 @@
 | All business hours are in the time zone of the organisation | One organisation, one zone | When a department works in another |
 | Holidays are entered one by one for each set of hours | Calendars differ by country and company | An import, when someone needs it |
 | Rules look at priority, department and category only, and run when a ticket is opened or one of these changes | The spec excludes a visual editor. More conditions fit into the same tables | When someone needs them |
-| A failed event has no screen for trying again | It takes eight failures. The ticket and the log show it | Phase 7, with the outbox |
-| Changing a policy recalculates all open tickets in one transaction, and ticket changes wait meanwhile | A ticket must not be measured by half of a policy | Measured in Phase 7 |
+| Changing a policy recalculates all open tickets in one transaction, and ticket changes wait meanwhile | A ticket must not be measured by half of a policy. With 60,000 open tickets the wait is [up to 3 seconds](performance.md#changing-a-policy) | When a wait reaches the limit of 20 seconds |
+
+## Known limits of background work, audit log and caching
+
+| Limit | Why | When it changes |
+| --- | --- | --- |
+| The audit log and failed work have an API and no screens | They belong with the rest of the administration | Phase 8 |
+| The audit log has no entries for administrative actions before Phase 7, nor for the example tickets of `--seed` | Nothing recorded the former. The latter never happened. Events of other tickets have waited in the outbox since Phase 3 and are delivered after the update | Not planned |
+| Whoever owns the database could switch off the protection of the audit log | A database cannot protect itself from its owner | When a copy outside is required |
+| A message that ended the whole process each time would be tried without limit | The attempt is counted after a failure, and a dead process counts nothing. Nothing can cause it today | When a consumer runs foreign code |
+| If Redis fails at the moment of a change, or a request reads just before it, a renamed team can show its old name for up to ten minutes | Redis is optional, so a change cannot wait for it | Not planned |
+| Rate limits are counted per instance | A shared counter would make every request depend on Redis | If more than a few instances run |
+| Recent activity on the dashboard slows down as the history grows: a quarter of a second with 845,000 entries | An index for it made the same query far slower for people who see few tickets ([measurements](performance.md#what-was-tried-and-left-out)) | When it approaches half a second |
 
 ## Known limits of the dashboard
 
@@ -113,4 +122,4 @@
 | Refresh rotation signs users out when tabs refresh together or a reload loses the response | Medium | Medium | Web Locks between tabs and a 10-second grace period, both tested in a real browser |
 | The scope is too large to finish to standard | High | High | Each phase is usable by itself and ends verified |
 | OneDrive syncs `node_modules` and build output, locking files | Medium | Low | Database files are already outside it. Moving the repository out of OneDrive is recommended |
-| Search slows down as tickets grow | Medium | Medium | Full-text index from the first ticket migration, measured in Phase 7 |
+| Search slows down as tickets grow | Low | Medium | Full-text index from the first ticket migration. Under 30 ms with 100,000 tickets |

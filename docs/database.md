@@ -1,6 +1,6 @@
 # Database design
 
-PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema. The tables for accounts, tickets, SLA and workflow exist, together with `saved_views`, `outbox_messages` and `idempotency_records`. Notifications and `audit_log` are the target design.
+PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema. All tables exist except those for notifications, which are the target design.
 
 ## Conventions
 
@@ -117,6 +117,7 @@ erDiagram
     int attempts
     timestamptz next_attempt_at
     timestamptz failed_at
+    text last_error "the kind, never the message"
   }
   WORKFLOW_EXECUTION {
     uuid id PK
@@ -134,6 +135,7 @@ erDiagram
     timestamptz next_attempt_at
     timestamptz processed_at
     timestamptz failed_at
+    text last_error "the kind, never the message"
   }
   IDEMPOTENCY_RECORD {
     uuid user_id PK
@@ -143,17 +145,19 @@ erDiagram
     timestamptz expires_at
   }
   AUDIT_LOG {
-    uuid id PK
-    uuid actor_id
+    uuid id PK "for tickets, that of the history entry"
+    uuid organization_id
+    uuid actor_id "null for NEXUS itself"
     text action
     text entity_type
     uuid entity_id
+    text entity_name "as it was then"
     jsonb changes
     timestamptz occurred_at
   }
 ```
 
-`outbox_message` and `audit_log` have no foreign keys. They must outlive what they describe.
+`outbox_messages` and `audit_log` have no foreign keys. They must outlive what they describe.
 
 ## Notes on specific tables
 
@@ -170,7 +174,9 @@ erDiagram
 - **SLA policy.** `(organization_id, department_id)` is unique with nulls counted as equal, so each department has at most one policy and there is one for all others.
 - **Business hours.** Times of day without a zone. They are read in the time zone of the organisation.
 - **SLA tracking.** `due_at` is computed once and recomputed on pause, resume or policy change. The background job then needs only an indexed comparison. The row is not part of the ticket's version ([ADR 0009](adr/0009-sla-tracking-and-automation.md)).
-- **Automation event.** A queue. A row is deleted in the transaction that does its work, so a row that is still there is either waiting or has failed for good.
+- **Automation event.** A queue. A row is deleted in the transaction that does its work, so a row that is still there is either waiting or was given up.
+- **Outbox message.** Also a queue, but delivered rows stay for a week. Then the clean-up removes them, together with old runs of rules, expired idempotency records and ended sessions ([ADR 0006](adr/0006-outbox-and-idempotency.md#clean-up)).
+- **Audit log.** A trigger refuses to change or delete rows. A test database has to be dropped, not emptied.
 
 ## Indexes for tickets
 
@@ -179,14 +185,18 @@ erDiagram
 | `(organization_id, department_id, status, created_at DESC)` where not deleted | Department lists |
 | `(organization_id, updated_at DESC)` where not deleted | The default order of an administrator's list |
 | `(requester_id, updated_at DESC)` where not deleted | A requester's list |
-| `(assignee_id, status)` where not deleted | My Work |
-| `(department_id, priority, created_at)` where `assignee_id` is null and the ticket is open | Unassigned queue |
+| `(assignee_id, status)` where not deleted | My Work, and tickets without an assignee |
+| `(department_id, team_id)` where open and not deleted | Queues, the unassigned, the figures about open tickets, recalculating after a policy change |
 | GIN on `search_vector`, a stored generated column of subject and description | Search |
+| `sla_tracking (ticket_id, due_at)` where not completed | The SLA column, filter and sort order |
 | `sla_tracking (due_at)` where neither completed nor breached | Breach detection |
 | `sla_tracking (warn_at)` where neither completed, breached nor warned | Approaching deadlines |
 | `automation_events (next_attempt_at)` where not failed | Polling for rules and escalations |
 | `outbox_messages (next_attempt_at)` where not processed or failed | Outbox polling |
+| `audit_log (organization_id, occurred_at DESC)` | The audit log, newest first, also for a period |
+| `audit_log (entity_id, occurred_at DESC)` | What happened to one thing |
+| `audit_log (actor_id, occurred_at DESC)` | What one person did |
 
 The search column uses the `simple` configuration, because tickets arrive in several languages, and lower-cases with the ICU root collation. PostgreSQL's text search follows the server's character type, and under `C` it would treat "Štampač" and "štampač" as different words.
 
-Phase 7 confirms each one with `EXPLAIN (ANALYZE, BUFFERS)` on 100,000 tickets and removes any the planner ignores.
+Each one was confirmed with `EXPLAIN (ANALYZE, BUFFERS)` on 100,000 tickets. [Performance](performance.md#indexes) says which were added, removed and rejected.

@@ -57,6 +57,9 @@ public interface IApplicationDbContext
 
     DbSet<AutomationEvent> AutomationEvents { get; }
 
+    /// <summary>Only ever added to. The database refuses anything else.</summary>
+    DbSet<AuditEntry> AuditLog { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 
     /// <summary>

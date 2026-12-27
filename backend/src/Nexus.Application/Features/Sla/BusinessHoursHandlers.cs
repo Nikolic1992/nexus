@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Audit;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
@@ -61,7 +63,7 @@ internal sealed class HolidayRequestValidator : AbstractValidator<HolidayRequest
 }
 
 public sealed class BusinessHoursHandler(
-    IApplicationDbContext db, TicketViewerReader viewers, SlaTracker sla, TimeProvider timeProvider)
+    IApplicationDbContext db, TicketViewerReader viewers, SlaTracker sla, AuditTrail audit, TimeProvider timeProvider)
 {
     internal static readonly SortMap<BusinessHours> Sorting = new SortMap<BusinessHours>()
         .Add("name", h => h.Name)
@@ -107,6 +109,7 @@ public sealed class BusinessHoursHandler(
                     await EnsureNameIsFreeAsync(viewer, request.Name, null, ct);
                     var hours = BusinessHours.Create(viewer.OrganizationId, request.Name, request.Periods);
                     db.BusinessHours.Add(hours);
+                    Audit(viewer, AuditActions.BusinessHoursCreated, hours, null, Describe(hours));
                     return await SaveAsync(viewer, hours, ct);
                 },
                 ct),
@@ -171,6 +174,7 @@ public sealed class BusinessHoursHandler(
                             "business_hours.in_use", "A policy is measured in these hours. Give it other hours first.");
                     }
 
+                    Audit(viewer, AuditActions.BusinessHoursDeleted, hours, Describe(hours), null);
                     db.BusinessHours.Remove(hours);
                     return true;
                 },
@@ -194,11 +198,35 @@ public sealed class BusinessHoursHandler(
                 async () =>
                 {
                     var hours = await FindAsync(viewer, id, version, ct);
+                    var before = Describe(hours);
                     await change(viewer, hours, ct);
+                    Audit(viewer, AuditActions.BusinessHoursChanged, hours, before, Describe(hours));
                     return await SaveAsync(viewer, hours, ct);
                 },
                 ct),
             cancellationToken);
+    }
+
+    private void Audit(TicketViewer viewer, string action, BusinessHours hours, AuditFields? before, AuditFields? after) =>
+        audit.Record(
+            viewer.OrganizationId, viewer.UserId, action, new AuditSubject(AuditEntities.BusinessHours, hours.Id, hours.Name),
+            AuditFields.Compare(before, after));
+
+    private static AuditFields Describe(BusinessHours hours)
+    {
+        var fields = new AuditFields().Add("name", hours.Name);
+
+        foreach (var period in hours.Periods)
+        {
+            fields.Add("period", string.Create(CultureInfo.InvariantCulture, $"{period.Day} {period.OpensAt:HH\\:mm} to {period.ClosesAt:HH\\:mm}"));
+        }
+
+        foreach (var holiday in hours.Holidays)
+        {
+            fields.Add("holiday", string.Create(CultureInfo.InvariantCulture, $"{holiday.Date:yyyy-MM-dd} {holiday.Name}"));
+        }
+
+        return fields;
     }
 
     private async Task<BusinessHours> FindAsync(TicketViewer viewer, Guid id, int version, CancellationToken cancellationToken)

@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Audit;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
+using Nexus.Domain.Entities;
 
 namespace Nexus.Application.Features.Auth;
 
@@ -10,7 +12,8 @@ namespace Nexus.Application.Features.Auth;
 public sealed class RegisterHandler(
     IApplicationDbContext db,
     UserManager<ApplicationUser> userManager,
-    ISessionService sessions)
+    ISessionService sessions,
+    AuditTrail audit)
 {
     public async Task<AuthSession> HandleAsync(RegisterRequest request, CancellationToken cancellationToken)
     {
@@ -58,9 +61,16 @@ public sealed class RegisterHandler(
 
         var assigned = await userManager.AddToRoleAsync(user, Roles.Requester);
 
-        return assigned.Succeeded
-            ? user
-            : throw new InvalidOperationException($"The {Roles.Requester} role could not be assigned.");
+        if (!assigned.Succeeded)
+        {
+            throw new InvalidOperationException($"The {Roles.Requester} role could not be assigned.");
+        }
+
+        audit.Record(
+            organizationId, user.Id, AuditActions.UserRegistered, new AuditSubject(AuditEntities.User, user.Id, user.DisplayName),
+            [new AuditChange("role", null, Roles.Requester)]);
+        await db.SaveChangesAsync(cancellationToken);
+        return user;
     }
 
     // This does reveal that the address has an account. Hiding it needs a confirmation email, and email

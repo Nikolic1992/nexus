@@ -32,6 +32,7 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 | 404 | Missing or not visible |
 | 409, 422 | Concurrent change; business rule violated |
 | 429 | Rate limit, with `Retry-After` |
+| 503 | `server.busy`, with `Retry-After`: a policy is being recalculated. Nothing was saved. Repeat the same request, with the same `Idempotency-Key` |
 
 ## Endpoints
 
@@ -65,8 +66,10 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 | **6, live** | `POST /sla/business-hours/{id}/holidays`, `DELETE …/holidays/{holidayId}` | `sla.manage` |
 | **6, live** | `GET`, `POST /workflow-rules`; `GET`, `PUT`, `DELETE /workflow-rules/{id}` | `sla.manage` |
 | **6, live** | `GET /workflow-rules/{id}/executions` | `sla.manage` |
+| **7, live** | `GET /admin/audit-log` | `audit.read`, and a role that sees the whole organisation |
+| **7, live** | `GET /admin/failed-work`, `POST /admin/failed-work/retry` | `operations.manage` |
 | 8 | `/notifications`, `/notifications/preferences` | Signed in |
-| 8 | `/users`, `/admin/roles`, `/admin/audit-log`, `/admin/settings` | `users.manage`, `settings.manage` |
+| 8 | `/users`, `/admin/roles`, `/admin/settings` | `users.manage`, `settings.manage` |
 | 8 | Writes on `/departments` and `/teams` | `departments.manage` |
 | 8 | `GET /reports/…` | `reports.read` |
 
@@ -97,6 +100,18 @@ Send the access token as `Authorization: Bearer …`. The refresh token never ap
 | `auth.unauthenticated` | 401 | The access token is missing or no longer valid. Refresh, then repeat |
 | `auth.forbidden` | 403 | The permission is missing, or the request came from another site |
 | `request.rate_limited` | 429 | Wait for `Retry-After` seconds |
+
+### Rate limits
+
+| What | Limit |
+| --- | --- |
+| Sign-in, registration and other password attempts | 30 a minute for each network address |
+| New tickets, replies and notes together | 60 a minute for each person |
+| Uploads | 30 a minute for each person |
+| Exports | 2 at a time for each person |
+| Bulk changes | 2 at a time for each person |
+
+Each API instance counts for itself. The first three can be configured.
 
 ### Tickets
 
@@ -186,6 +201,26 @@ The file is written while it is read. If that fails, the connection breaks witho
 - Filters are checked when saved and again when read. If they are no longer valid, `filter` is null: ignoring the invalid part would show more than the view was made for.
 - Another person's view returns 404.
 - `GET /queues` lists the teams of the departments the caller works in, and one entry with `team: null` where tickets have no team. It is empty for people who do not handle tickets.
+
+### Audit log and failed work
+
+`GET /admin/audit-log` lists who did what, newest first. What happened to tickets appears a few seconds later.
+
+```json
+{
+  "id": "0197…", "occurredAt": "2027-01-30T09:00:00Z",
+  "actor": { "id": "0197…", "displayName": "Ana Marković" },
+  "action": "sla_policy.changed", "entityType": "SlaPolicy", "entityId": "0197…", "entityName": "Standard",
+  "changes": [{ "field": "warningPercent", "from": "80", "to": "75" }]
+}
+```
+
+- `actor` is null for what NEXUS did by itself.
+- `action` and `entityType` can be repeated. `entityId`, `actor` (an identifier, or `none` for NEXUS), `from` and `to` cannot. Days are those of the organisation's time zone.
+
+`GET /admin/failed-work` lists background work that failed eight times. `queue` is `AutomationEvent` for rules and escalations or `OutboxMessage` for events that others have to hear about, and `lastError` is the kind of failure. The log has the rest under the same `id`.
+
+`POST /admin/failed-work/retry` with `{ "ids": […] }`, 1 to 100 of them, gives each its eight attempts back and answers `{ "retried": 2 }`. Work that somebody else has already had tried again is not counted.
 
 ### Dashboard
 

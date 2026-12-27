@@ -21,10 +21,14 @@ public sealed record SlaSubject(
     Guid TicketId, Guid DepartmentId, TicketPriority Priority, TicketStatus Status, bool IsAnswered);
 
 /// <param name="Added">New targets, which are not saved yet.</param>
+/// <param name="Changed">Targets that are different now, the missed ones among them.</param>
 /// <param name="Removed">Targets that no policy asks for any more.</param>
 /// <param name="Missed">Targets that turned out to be missed.</param>
 public sealed record SlaChanges(
-    IReadOnlyList<SlaTracking> Added, IReadOnlyList<SlaTracking> Removed, IReadOnlyList<SlaTracking> Missed);
+    IReadOnlyList<SlaTracking> Added,
+    IReadOnlyList<SlaTracking> Changed,
+    IReadOnlyList<SlaTracking> Removed,
+    IReadOnlyList<SlaTracking> Missed);
 
 /// <summary>The policies of an organisation, and how they apply to a ticket.</summary>
 public sealed class SlaRules(IReadOnlyCollection<SlaPolicy> policies, IReadOnlyDictionary<Guid, WorkingCalendar> calendars)
@@ -50,6 +54,7 @@ public sealed class SlaRules(IReadOnlyCollection<SlaPolicy> policies, IReadOnlyD
         IReadOnlyDictionary<Guid, WorkingCalendar>? previous = null)
     {
         var added = new List<SlaTracking>();
+        var changed = new List<SlaTracking>();
         var removed = new List<SlaTracking>();
         var missed = new List<SlaTracking>();
         var policy = PolicyFor(ticket.DepartmentId);
@@ -72,7 +77,9 @@ public sealed class SlaRules(IReadOnlyCollection<SlaPolicy> policies, IReadOnlyD
                 continue;
             }
 
-            if (existing.BreachIfDue(now))
+            var isMissed = existing.BreachIfDue(now);
+
+            if (isMissed)
             {
                 missed.Add(existing);
             }
@@ -86,14 +93,15 @@ public sealed class SlaRules(IReadOnlyCollection<SlaPolicy> policies, IReadOnlyD
                 continue;
             }
 
-            existing.Follow(
-                terms,
-                existing.BusinessHoursId is { } id ? (previous ?? calendars).GetValueOrDefault(id) : null,
-                phase,
-                now);
+            var counted = existing.BusinessHoursId is { } id ? (previous ?? calendars).GetValueOrDefault(id) : null;
+
+            if (existing.Follow(terms, counted, phase, now) || isMissed)
+            {
+                changed.Add(existing);
+            }
         }
 
-        return new SlaChanges(added, removed, missed);
+        return new SlaChanges(added, changed, removed, missed);
     }
 
     /// <summary>

@@ -193,6 +193,68 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                     b.ToTable("role_permissions", "nexus");
                 });
 
+            modelBuilder.Entity("Nexus.Domain.Entities.AuditEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("changes");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("EntityName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("entity_name");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("entity_type");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_audit_log");
+
+                    b.HasIndex("ActorId", "OccurredAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_audit_log_actor_id_occurred_at");
+
+                    b.HasIndex("EntityId", "OccurredAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_audit_log_entity_id_occurred_at");
+
+                    b.HasIndex("OrganizationId", "OccurredAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_audit_log_organization_id_occurred_at");
+
+                    b.ToTable("audit_log", "nexus");
+                });
+
             modelBuilder.Entity("Nexus.Domain.Entities.AutomationEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -220,6 +282,11 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("kind");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("last_error");
 
                     b.Property<DateTimeOffset>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone")
@@ -527,6 +594,11 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("FailedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("failed_at");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("last_error");
 
                     b.Property<DateTimeOffset>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone")
@@ -846,6 +918,10 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_sla_tracking_warn")
                         .HasFilter("completed_at IS NULL AND breached_at IS NULL AND warned_at IS NULL AND warn_at IS NOT NULL");
 
+                    b.HasIndex("TicketId", "DueAt")
+                        .HasDatabaseName("ix_sla_tracking_open")
+                        .HasFilter("completed_at IS NULL");
+
                     b.ToTable("sla_tracking", "nexus", t =>
                         {
                             t.HasCheckConstraint("ck_sla_tracking_kind", "kind IN ('FirstResponse', 'Resolution')");
@@ -1052,6 +1128,10 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_tickets_assignee_id_status")
                         .HasFilter("deleted_at IS NULL");
 
+                    b.HasIndex("DepartmentId", "TeamId")
+                        .HasDatabaseName("ix_tickets_open")
+                        .HasFilter("deleted_at IS NULL AND status NOT IN ('Resolved', 'Closed')");
+
                     b.HasIndex("OrganizationId", "UpdatedAt")
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_tickets_organization_id_updated_at")
@@ -1061,10 +1141,6 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_tickets_requester_id_updated_at")
                         .HasFilter("deleted_at IS NULL");
-
-                    b.HasIndex("DepartmentId", "Priority", "CreatedAt")
-                        .HasDatabaseName("ix_tickets_unassigned")
-                        .HasFilter("assignee_id IS NULL AND deleted_at IS NULL AND status NOT IN ('Resolved', 'Closed')");
 
                     b.HasIndex("OrganizationId", "DepartmentId", "Status", "CreatedAt")
                         .IsDescending(false, false, false, true)

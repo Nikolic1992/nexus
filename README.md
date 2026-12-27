@@ -4,7 +4,7 @@
 
 NEXUS is an enterprise service management and ticketing platform for IT, HR, Finance, Operations and Customer Support teams.
 
-> **Status: Phase 6 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. Response and resolution targets run in business hours, with countdowns, escalation and workflow rules that administrators manage. Notifications are not built yet. See the [roadmap](docs/roadmap.md).
+> **Status: Phase 7 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. Response and resolution targets run in business hours, with countdowns, escalation and workflow rules that administrators manage. An audit log records who did what, and events are delivered reliably in the background. Notifications and most administration screens are not built yet. See the [roadmap](docs/roadmap.md).
 
 ## Stack
 
@@ -110,8 +110,12 @@ The API refuses to start without these settings. Development reads them from .NE
 | `Seed__DemoPassword` | Creates the demonstration accounts. Leave it unset when hosting |
 | `ReverseProxy__TrustedAddresses__0` | Address of your reverse proxy. Without it, all users behind the proxy share one sign-in rate limit |
 | `RateLimiting__CredentialAttemptsPerMinute` | Password attempts per IP address, 30 by default |
-| `Automation__Enabled` | `false` keeps this instance from running workflow rules, escalations and breach detection. At least one instance has to |
+| `RateLimiting__SubmissionsPerMinute` | New tickets and replies per person, 60 by default |
+| `RateLimiting__UploadsPerMinute` | Uploads per person, 30 by default |
+| `Automation__Enabled` | `false` keeps this instance from running the background jobs: workflow rules, escalations, breach detection, delivery of events and clean-up. At least one instance has to |
 | `Automation__IntervalSeconds` | Pause between two passes of these jobs, 5 by default |
+| `Cleanup__IntervalMinutes`, `Cleanup__DeliveredMessageDays`, `Cleanup__RuleRunDays` | How often old rows are removed (60 minutes), and how long delivered events (7 days) and runs of workflow rules (90 days) are kept |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Address of an OpenTelemetry collector, such as `http://localhost:4317`. Without it, no traces or metrics are collected. The other `OTEL_…` variables work as well |
 
 Without `FileStorage:RootPath`, Development stores attachments in `%LOCALAPPDATA%\nexus-dev\attachments`. When hosting, the folder must survive restarts and be backed up ([ADR 0008](docs/adr/0008-attachment-storage.md)).
 
@@ -139,6 +143,7 @@ frontend/src/app                   Providers, routes, query client.
 frontend/src/features/<name>       api, queries, mutations, schemas, components and pages of one feature.
 frontend/src/components            Shared UI and layout.
 docs                               Architecture, decisions and roadmap.
+scripts                            Local setup, and measuring with many tickets.
 ```
 
 ## Documentation
@@ -148,6 +153,7 @@ docs                               Architecture, decisions and roadmap.
 - [Frontend architecture](docs/frontend-architecture.md): queries, forms, tables, API client
 - [Database design and ERD](docs/database.md)
 - [API contract](docs/api-contract.md)
+- [Performance](docs/performance.md): measurements with 100,000 tickets, and how to repeat them
 - [What the dashboard counts](docs/dashboard-metrics.md): the definition of every number
 - [Roadmap, risks and spec conflicts](docs/roadmap.md)
 - [Architecture decision records](docs/adr)

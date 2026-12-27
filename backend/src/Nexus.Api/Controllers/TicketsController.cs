@@ -66,11 +66,13 @@ public sealed class TicketsController : ControllerBase
     /// </remarks>
     [HttpPost("bulk")]
     [HasPermission(Permissions.TicketsRead)]
+    [EnableRateLimiting(RateLimiting.BulkPolicy)]
     [ProducesResponseType<BulkResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<BulkResult> ChangeMany(
         BulkTicketsRequest request,
         [FromHeader(Name = IdempotencyKey)] string? idempotencyKey,
@@ -91,10 +93,12 @@ public sealed class TicketsController : ControllerBase
     /// <remarks>Send the same Idempotency-Key when repeating a request, and only one ticket is created.</remarks>
     [HttpPost]
     [HasPermission(Permissions.TicketsCreate)]
+    [EnableRateLimiting(RateLimiting.SubmissionsPolicy)]
     [ProducesResponseType<TicketDetail>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<TicketDetail>> Create(
         CreateTicketRequest request,
         [FromHeader(Name = IdempotencyKey)] string? idempotencyKey,
@@ -172,11 +176,13 @@ public sealed class TicketsController : ControllerBase
     /// <remarks>Send the same Idempotency-Key when repeating a request, and the message is added once.</remarks>
     [HttpPost("{id:guid}/comments")]
     [HasPermission(Permissions.TicketsRead)]
+    [EnableRateLimiting(RateLimiting.SubmissionsPolicy)]
     [ProducesResponseType<TicketCommentItem>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<TicketCommentItem>> AddComment(
         Guid id,
         AddCommentRequest request,

@@ -82,9 +82,11 @@ public sealed class TicketReader(IApplicationDbContext db, TicketViewerReader vi
     private async Task<List<RelatedTicketItem>> RelatedAsync(
         TicketViewer viewer, Guid ticketId, CancellationToken cancellationToken)
     {
+        // The identifiers first. As one condition with an "or", this would go through all tickets.
+        var ids = db.RelatedTickets.Where(r => r.TicketId == ticketId).Select(r => r.RelatedTicketId)
+            .Concat(db.RelatedTickets.Where(r => r.RelatedTicketId == ticketId).Select(r => r.TicketId));
         var related = await db.Tickets.VisibleTo(viewer)
-            .Where(t => db.RelatedTickets.Any(r =>
-                (r.TicketId == ticketId && r.RelatedTicketId == t.Id) || (r.RelatedTicketId == ticketId && r.TicketId == t.Id)))
+            .Where(t => ids.Contains(t.Id))
             .OrderBy(t => t.Number)
             .Select(t => new { t.Id, t.Number, t.Subject, t.Status })
             .ToListAsync(cancellationToken);

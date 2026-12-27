@@ -23,14 +23,33 @@ internal static class RateLimiting
     /// </summary>
     public const string ExportsPolicy = "exports";
 
+    /// <summary>
+    /// Bulk changes that one person runs at the same time. Each saves up to 500 tickets one after the other.
+    /// </summary>
+    public const string BulkPolicy = "bulk";
+
+    /// <summary>
+    /// New tickets and replies. Everybody can register, and each of these is stored for good and tells other
+    /// people about itself. Nobody types this fast; a script does.
+    /// </summary>
+    public const string SubmissionsPolicy = "submissions";
+
+    /// <summary>Uploads of up to 10 MB each, which would otherwise fill the disk.</summary>
+    public const string UploadsPolicy = "uploads";
+
     private const int ExportsAtOnce = 2;
+    private const int BulkChangesAtOnce = 2;
+    private const int DefaultSubmissionsPerMinute = 60;
+    private const int DefaultUploadsPerMinute = 30;
 
     // An office shares one address, so this has to leave room for a whole team signing in at nine o'clock.
     private const int DefaultAttemptsPerMinute = 30;
 
     public static void AddRateLimits(this IServiceCollection services, IConfiguration configuration)
     {
-        var limit = configuration.GetValue("RateLimiting:CredentialAttemptsPerMinute", DefaultAttemptsPerMinute);
+        var attempts = configuration.GetValue("RateLimiting:CredentialAttemptsPerMinute", DefaultAttemptsPerMinute);
+        var submissions = configuration.GetValue("RateLimiting:SubmissionsPerMinute", DefaultSubmissionsPerMinute);
+        var uploads = configuration.GetValue("RateLimiting:UploadsPerMinute", DefaultUploadsPerMinute);
 
         services.AddRateLimiter(options =>
         {
@@ -45,14 +64,22 @@ internal static class RateLimiting
                 return ValueTask.CompletedTask;
             };
 
-            options.AddPolicy(CredentialsPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-                PartitionKey(context.Connection.RemoteIpAddress),
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1) }));
-            options.AddPolicy(ExportsPolicy, context => RateLimitPartition.GetConcurrencyLimiter(
-                context.User.FindFirstValue(NexusClaims.Subject) ?? "",
-                _ => new ConcurrencyLimiterOptions { PermitLimit = ExportsAtOnce }));
+            options.AddPolicy(CredentialsPolicy, context => PerMinute(PartitionKey(context.Connection.RemoteIpAddress), attempts));
+            options.AddPolicy(SubmissionsPolicy, context => PerMinute(Person(context), submissions));
+            options.AddPolicy(UploadsPolicy, context => PerMinute(Person(context), uploads));
+            options.AddPolicy(ExportsPolicy, context => AtOnce(Person(context), ExportsAtOnce));
+            options.AddPolicy(BulkPolicy, context => AtOnce(Person(context), BulkChangesAtOnce));
         });
     }
+
+    private static RateLimitPartition<string> PerMinute(string key, int limit) => RateLimitPartition.GetFixedWindowLimiter(
+        key, _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1) });
+
+    private static RateLimitPartition<string> AtOnce(string key, int limit) => RateLimitPartition.GetConcurrencyLimiter(
+        key, _ => new ConcurrencyLimiterOptions { PermitLimit = limit });
+
+    /// <summary>Known already, because authentication comes before the limits.</summary>
+    private static string Person(HttpContext context) => context.User.FindFirstValue(NexusClaims.Subject) ?? "";
 
     internal static string PartitionKey(IPAddress? address)
     {

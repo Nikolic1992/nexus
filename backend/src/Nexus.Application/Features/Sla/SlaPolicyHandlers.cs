@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Audit;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
@@ -77,7 +79,7 @@ internal sealed class SlaPolicyRequestValidator : AbstractValidator<SlaPolicyReq
 }
 
 public sealed class SlaPolicyHandler(
-    IApplicationDbContext db, TicketViewerReader viewers, SlaTracker sla, TimeProvider timeProvider)
+    IApplicationDbContext db, TicketViewerReader viewers, SlaTracker sla, AuditTrail audit, TimeProvider timeProvider)
 {
     internal static readonly SortMap<PolicyRow> Sorting = new SortMap<PolicyRow>()
         .Add("name", r => r.Policy.Name)
@@ -114,6 +116,7 @@ public sealed class SlaPolicyHandler(
 
         return await ChangeAsync(
             viewer,
+            null,
             async ct =>
             {
                 var policy = SlaPolicy.Create(viewer.OrganizationId, await ResolveAsync(viewer, request, null, ct));
@@ -130,6 +133,7 @@ public sealed class SlaPolicyHandler(
 
         return await ChangeAsync(
             viewer,
+            id,
             async ct =>
             {
                 var policy = await FindAsync(viewer, id, request.Version, ct);
@@ -149,22 +153,77 @@ public sealed class SlaPolicyHandler(
                 timeProvider.GetUtcNow(),
                 async () =>
                 {
-                    db.SlaPolicies.Remove(await FindAsync(viewer, id, version, ct));
+                    var policy = await FindAsync(viewer, id, version, ct);
+                    Audit(viewer, id, (await ToItemsAsync([id], ct))[0], null);
+                    db.SlaPolicies.Remove(policy);
                     return true;
                 },
                 ct),
             cancellationToken);
     }
 
+    /// <param name="viewer">Who changes it.</param>
+    /// <param name="existing">The policy, unless this creates one.</param>
+    /// <param name="change">Returns the identifier of the policy.</param>
+    /// <param name="cancellationToken">Undoes all of it.</param>
     private Task<SlaPolicyItem> ChangeAsync(
-        TicketViewer viewer, Func<CancellationToken, Task<Guid>> change, CancellationToken cancellationToken) =>
+        TicketViewer viewer, Guid? existing, Func<CancellationToken, Task<Guid>> change, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync(
             async ct =>
             {
-                var id = await sla.ChangeRulesAsync(viewer.OrganizationId, timeProvider.GetUtcNow(), () => change(ct), ct);
-                return (await ToItemsAsync([id], ct))[0];
+                SlaPolicyItem? before = null;
+                var id = await sla.ChangeRulesAsync(
+                    viewer.OrganizationId,
+                    timeProvider.GetUtcNow(),
+                    async () =>
+                    {
+                        // Read here, where nobody else can change it any more.
+                        before = existing is { } known ? (await ToItemsAsync([known], ct)).FirstOrDefault() : null;
+                        return await change(ct);
+                    },
+                    ct);
+                var after = (await ToItemsAsync([id], ct))[0];
+                Audit(viewer, id, before, after);
+                await db.SaveChangesAsync(ct);
+                return after;
             },
             cancellationToken);
+
+    private void Audit(TicketViewer viewer, Guid id, SlaPolicyItem? before, SlaPolicyItem? after) => audit.Record(
+        viewer.OrganizationId,
+        viewer.UserId,
+        before is null ? AuditActions.SlaPolicyCreated : after is null ? AuditActions.SlaPolicyDeleted : AuditActions.SlaPolicyChanged,
+        new AuditSubject(AuditEntities.SlaPolicy, id, (after ?? before)!.Name),
+        AuditFields.Compare(Describe(before), Describe(after)));
+
+    private static AuditFields? Describe(SlaPolicyItem? policy)
+    {
+        if (policy is null)
+        {
+            return null;
+        }
+
+        var fields = new AuditFields()
+            .Add("name", policy.Name)
+            .Add("department", policy.Department?.Name)
+            .Add("businessHours", policy.BusinessHours.Name)
+            .Add("warningPercent", policy.WarningPercent.ToString(CultureInfo.InvariantCulture));
+
+        foreach (var target in policy.Targets)
+        {
+            fields.Add($"{target.Priority} first response, minutes", target.FirstResponseMinutes?.ToString(CultureInfo.InvariantCulture));
+            fields.Add($"{target.Priority} resolution, minutes", target.ResolutionMinutes?.ToString(CultureInfo.InvariantCulture));
+        }
+
+        foreach (var escalation in policy.Escalations)
+        {
+            fields.Add(
+                "escalation",
+                $"{escalation.Kind} {escalation.Trigger}: {string.Join(", ", new[] { escalation.Team?.Name, escalation.Priority?.ToString() }.OfType<string>())}");
+        }
+
+        return fields;
+    }
 
     private async Task<SlaPolicy> FindAsync(TicketViewer viewer, Guid id, int version, CancellationToken cancellationToken)
     {

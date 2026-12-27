@@ -2,7 +2,10 @@ using System.Globalization;
 using Nexus.Api.Extensions;
 using Nexus.Application;
 using Nexus.Infrastructure;
+using Nexus.Infrastructure.Caching;
 using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 using Serilog.Formatting.Compact;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,7 +16,9 @@ builder.Services.AddSerilog((services, configuration) =>
         .ReadFrom.Configuration(builder.Configuration)
         .ReadFrom.Services(services)
         .Enrich.FromLogContext()
-        .Enrich.WithProperty("Application", "nexus-api");
+        .Enrich.WithProperty("Application", "nexus-api")
+        .Filter.ByExcluding(entry => RedisOutageLog.IsNoise(
+            (entry.Properties.GetValueOrDefault(Constants.SourceContextPropertyName) as ScalarValue)?.Value as string, entry.Exception));
 
     if (builder.Environment.IsDevelopment())
     {
@@ -30,6 +35,7 @@ builder.Services.AddSerilog((services, configuration) =>
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApi(builder.Configuration);
+builder.Services.AddTelemetry(builder.Configuration);
 
 var app = builder.Build();
 

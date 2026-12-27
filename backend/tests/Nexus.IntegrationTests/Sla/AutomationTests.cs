@@ -175,12 +175,13 @@ public sealed class AutomationTests(JobsDatabase database) : IClassFixture<JobsD
         {
             var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
             var sql = scope.ServiceProvider.GetRequiredService<IAutomationSql>();
+            var queue = scope.ServiceProvider.GetRequiredService<IQueueSql>();
             await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(Cancellation);
                 var now = DateTimeOffset.UtcNow;
                 var due = await sql.ClaimDueAsync(now, 50, Cancellation);
-                var claimed = await sql.ClaimEventAsync(now, Cancellation);
+                var claimed = await queue.ClaimAsync<AutomationEvent>(now, Cancellation);
                 Assert.Equal(2, due.Count);
                 Assert.Equal(ticket.Id, claimed!.TicketId);
 

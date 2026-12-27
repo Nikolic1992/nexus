@@ -28,7 +28,11 @@ public sealed partial class GlobalExceptionHandler(
 
         var problem = Describe(exception);
 
-        if (problem.Status >= StatusCodes.Status500InternalServerError)
+        if (problem.Status == StatusCodes.Status503ServiceUnavailable)
+        {
+            httpContext.Response.Headers.RetryAfter = "5";
+        }
+        else if (problem.Status >= StatusCodes.Status500InternalServerError)
         {
             LogUnhandled(logger, exception, httpContext.Request.Method, httpContext.Request.Path);
         }
@@ -64,6 +68,9 @@ public sealed partial class GlobalExceptionHandler(
             "The request could not be repeated",
             idempotency.Message,
             idempotency.Code),
+
+        BusyException busy => Problem(
+            StatusCodes.Status503ServiceUnavailable, "Try again in a moment", busy.Message, "server.busy"),
 
         DbUpdateConcurrencyException => Problem(
             StatusCodes.Status409Conflict,

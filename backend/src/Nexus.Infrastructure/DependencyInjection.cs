@@ -65,6 +65,7 @@ public static class DependencyInjection
         services.AddScoped<IIdempotentExecutor, IdempotentExecutor>();
         services.AddScoped<ITicketSql, TicketSql>();
         services.AddScoped<IAutomationSql, AutomationSql>();
+        services.AddScoped<IQueueSql, QueueSql>();
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<DemoDataSeeder>();
     }
@@ -75,7 +76,16 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(AutomationOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<CleanupOptions>()
+            .Bind(configuration.GetSection(CleanupOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddScoped<CleanupJob>();
+
+        // Apart from each other, so that a long queue in one does not make the others late.
         services.AddHostedService<AutomationWorker>();
+        services.AddHostedService<OutboxWorker>();
+        services.AddHostedService<CleanupWorker>();
     }
 
     private static void AddFileStorage(this IServiceCollection services, IConfiguration configuration)
@@ -140,7 +150,8 @@ public static class DependencyInjection
 
     private static void AddCaching(this IServiceCollection services, string connectionString)
     {
-        services.AddSingleton<IConnectionMultiplexer>(_ =>
+        services.AddSingleton<RedisOutageLog>();
+        services.AddSingleton<IConnectionMultiplexer>(provider =>
         {
             var options = ConfigurationOptions.Parse(connectionString);
 
@@ -152,7 +163,9 @@ public static class DependencyInjection
             options.AsyncTimeout = 1_000;
             options.BacklogPolicy = BacklogPolicy.FailFast;
 
-            return ConnectionMultiplexer.Connect(options);
+            var redis = ConnectionMultiplexer.Connect(options);
+            provider.GetRequiredService<RedisOutageLog>().Watch(redis);
+            return redis;
         });
 
         services.AddStackExchangeRedisCache(_ => { });
@@ -162,12 +175,12 @@ public static class DependencyInjection
             options.ConnectionMultiplexerFactory = () => Task.FromResult(redis);
         });
 
-        // Memory in front of Redis, with concurrent misses for one key collapsed into a single load.
-        // Invalidation does not reach other instances' memory, so the local lifetime stays short.
+        // Concurrent misses for one key are collapsed into a single load. Only Redis keeps the values: a copy
+        // in the memory of each instance could not be withdrawn from the others when something changes.
         services.AddHybridCache(options => options.DefaultEntryOptions = new HybridCacheEntryOptions
         {
             Expiration = TimeSpan.FromMinutes(10),
-            LocalCacheExpiration = TimeSpan.FromSeconds(30),
+            Flags = HybridCacheEntryFlags.DisableLocalCache,
         });
     }
 

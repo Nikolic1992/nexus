@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Nexus.Api.Authorization;
 using Nexus.Api.Contracts;
+using Nexus.Api.Extensions;
 using Nexus.Application.Common;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
@@ -17,12 +19,14 @@ public sealed class AttachmentsController : ControllerBase
     /// <summary>Attaches a file to a ticket. Open to everyone who can reply to it.</summary>
     [HttpPost("tickets/{ticketId:guid}/attachments")]
     [HasPermission(Permissions.TicketsRead)]
+    [EnableRateLimiting(RateLimiting.UploadsPolicy)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
     [ProducesResponseType<TicketAttachmentItem>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<TicketAttachmentItem>> Upload(
         Guid ticketId,
         [FromForm] AttachmentForm form,
