@@ -35,6 +35,8 @@ public interface IApplicationDbContext
 
     DbSet<TicketHistoryEntry> TicketHistory { get; }
 
+    DbSet<TicketAssignment> TicketAssignments { get; }
+
     DbSet<TicketWatcher> TicketWatchers { get; }
 
     DbSet<RelatedTicket> RelatedTickets { get; }

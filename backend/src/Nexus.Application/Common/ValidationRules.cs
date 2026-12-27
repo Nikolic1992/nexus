@@ -28,6 +28,10 @@ internal static class ValidationRules
             .InclusiveBetween(1, Paging.MaxPageSize).WithMessage($"Use a page size from 1 to {Paging.MaxPageSize}.");
     }
 
+    /// <summary>Keeps day arithmetic far away from the limits of a date.</summary>
+    public static IRuleBuilderOptions<T, DateOnly?> SensibleDate<T>(this IRuleBuilder<T, DateOnly?> rule) => rule
+        .Must(date => date is null or { Year: >= 2000 and < 2100 }).WithMessage("Use a date between 2000 and 2099.");
+
     /// <summary>PostgreSQL cannot store a NUL character, and the others have no place in a message.</summary>
     public static bool IsPrintable(string text) => !text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'));
 }

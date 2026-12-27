@@ -56,6 +56,11 @@
   --tone-danger: oklch(0.48 0.17 26);
   --tone-danger-surface: oklch(0.955 0.025 22);
   --tone-danger-solid: oklch(0.58 0.2 26);
+
+  /* Series in charts, checked for colour-blind readers in both themes. The first is what came in, or any
+     single series; the second is what was resolved. */
+  --chart-1: oklch(0.58 0.15 250);
+  --chart-2: oklch(0.6 0.13 155);
 }
 
 .dark {
@@ -100,6 +105,9 @@
   --tone-danger: oklch(0.82 0.095 22);
   --tone-danger-surface: oklch(0.29 0.065 24);
   --tone-danger-solid: oklch(0.66 0.19 25);
+
+  --chart-1: oklch(0.68 0.14 248);
+  --chart-2: oklch(0.69 0.14 156);
 }
 
 @theme inline {
@@ -153,6 +161,8 @@
   --color-tone-danger: var(--tone-danger);
   --color-tone-danger-surface: var(--tone-danger-surface);
   --color-tone-danger-solid: var(--tone-danger-solid);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
 }
 
 /* Product type scale: dense by default, with tighter tracking as sizes grow. */

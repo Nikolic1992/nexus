@@ -40,16 +40,18 @@ public sealed class DatabaseSeederTests(NexusApiFactory factory)
     [Fact]
     public async Task Permissions_an_administrator_removed_do_not_come_back()
     {
-        // Manager is not used with this permission by any other test.
-        var managers = await factory.WithDbAsync(db =>
+        // A database of its own: roles are shared by every organisation, and so by every other test.
+        await using var host = new NexusApiFactory();
+        await host.InitializeAsync();
+        var managers = await host.WithDbAsync(db =>
             db.Roles.Where(r => r.Name == Roles.Manager).Select(r => r.Id).SingleAsync(Cancellation));
-        await factory.WithDbAsync(db => db.RolePermissions
+        await host.WithDbAsync(db => db.RolePermissions
             .Where(rp => rp.RoleId == managers && rp.Permission == Permissions.ReportsRead)
             .ExecuteDeleteAsync(Cancellation));
 
-        await SeedAsync(new SeedOptions());
+        await SeedAsync(new SeedOptions(), host);
 
-        Assert.False(await factory.WithDbAsync(db => db.RolePermissions
+        Assert.False(await host.WithDbAsync(db => db.RolePermissions
             .AnyAsync(rp => rp.RoleId == managers && rp.Permission == Permissions.ReportsRead, Cancellation)));
     }
 

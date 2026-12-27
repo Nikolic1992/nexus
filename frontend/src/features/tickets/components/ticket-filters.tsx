@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/features/auth/current-user';
 import { directoryQueries } from '@/features/directory/queries/directory.options';
+import { formatDays } from '@/lib/format';
 import { hasFilters, type ListFilter, type ListSearch } from '../list-search';
 import { ticketPriorities, ticketStatuses } from '../schemas/ticket.schemas';
 import { FilterMenu, type FilterOption } from './filter-menu';
@@ -115,12 +116,41 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
           aria-pressed={search.overdue}
           className="font-normal aria-pressed:border-primary/50 aria-pressed:bg-accent"
           onClick={() => {
-            onChange({ overdue: !search.overdue });
+            // A ticket cannot be both.
+            onChange({ overdue: !search.overdue, dueSoon: false });
           }}
         >
           Overdue
         </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-pressed={search.dueSoon}
+          title="Due within the next seven days"
+          className="font-normal aria-pressed:border-primary/50 aria-pressed:bg-accent"
+          onClick={() => {
+            onChange({ dueSoon: !search.dueSoon, overdue: false });
+          }}
+        >
+          Due soon
+        </Button>
       </div>
+      <DayFilter
+        label="Created"
+        from={search.createdFrom}
+        to={search.createdTo}
+        onRemove={() => {
+          onChange({ createdFrom: '', createdTo: '' });
+        }}
+      />
+      <DayFilter
+        label="Resolved"
+        from={search.resolvedFrom}
+        to={search.resolvedTo}
+        onRemove={() => {
+          onChange({ resolvedFrom: '', resolvedTo: '' });
+        }}
+      />
       {hasFilters(search) && (
         <Button
           variant="ghost"
@@ -129,6 +159,11 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
             onChange({
               search: '',
               overdue: false,
+              dueSoon: false,
+              createdFrom: '',
+              createdTo: '',
+              resolvedFrom: '',
+              resolvedTo: '',
               status: [],
               priority: [],
               departmentId: [],
@@ -144,5 +179,37 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
         </Button>
       )}
     </div>
+  );
+}
+
+/** Set by links from the dashboard. Shown even on a phone, or a short list would have no visible reason. */
+function DayFilter({
+  label,
+  from,
+  to,
+  onRemove,
+}: {
+  label: string;
+  from: string;
+  to: string;
+  onRemove: () => void;
+}) {
+  if (!from && !to) return null;
+
+  const days =
+    from && to ? formatDays(from, to) : from ? `from ${formatDays(from)}` : `until ${formatDays(to)}`;
+
+  return (
+    <span className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/50 bg-accent pl-3 text-sm">
+      {label} {days}
+      <button
+        type="button"
+        aria-label={`Remove filter: ${label} ${days}`}
+        className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onRemove}
+      >
+        <XIcon aria-hidden className="size-3.5" />
+      </button>
+    </span>
   );
 }

@@ -21,6 +21,11 @@ const tones: { tone: Tone; use: string }[] = [
   { tone: 'danger', use: 'Target breached, critical priority' },
 ];
 
+const charts = [
+  ['What came in, or a single series', 'bg-chart-1'],
+  ['What was resolved', 'bg-chart-2'],
+] as const;
+
 const typeScale = [
   ['Page title', 'text-2xl font-semibold'],
   ['Section title', 'text-lg font-semibold'],
@@ -55,6 +60,16 @@ export function DesignSystemPage() {
                   </StatusBadge>
                 </span>
                 <span className="text-muted-foreground">{use}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+        <Section title="Charts">
+          <ul className="space-y-2 text-sm">
+            {charts.map(([use, className]) => (
+              <li key={use} className="flex items-center gap-3">
+                <span aria-hidden className={`h-2 w-24 rounded-r-sm ${className}`} />
+                {use}
               </li>
             ))}
           </ul>

@@ -238,6 +238,20 @@ describe('Controls', () => {
     });
   });
 
+  it('leave the focus in a field that was submitted with Enter', async () => {
+    const api = stubTicketApi({ [read]: () => answer(), 'POST /tickets/ticket-1/related': () => answer() });
+    renderApp('/tickets/ticket-1');
+    const field = await screen.findByLabelText('Link a ticket by number');
+
+    await userEvent.type(field, '7{Enter}');
+
+    await waitFor(() => {
+      expect(api.to('POST /tickets/ticket-1/related')).toHaveLength(1);
+      expect(field).toHaveValue('');
+    });
+    expect(field).toHaveFocus();
+  });
+
   it('take back a watch that failed', async () => {
     stubTicketApi({
       [read]: () => answer(),

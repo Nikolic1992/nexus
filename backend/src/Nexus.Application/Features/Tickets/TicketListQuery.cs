@@ -43,6 +43,21 @@ public sealed record TicketListQuery : IPagedQuery
 
     /// <summary>Only unfinished tickets whose due date has passed.</summary>
     public bool Overdue { get; init; }
+
+    /// <summary>Only unfinished tickets that fall due within the next seven days.</summary>
+    public bool DueSoon { get; init; }
+
+    /// <summary>First day of creation. Days follow the organisation's time zone.</summary>
+    public DateOnly? CreatedFrom { get; init; }
+
+    /// <summary>Last day of creation, included.</summary>
+    public DateOnly? CreatedTo { get; init; }
+
+    /// <summary>First day of resolution. A reopened ticket counts as not resolved.</summary>
+    public DateOnly? ResolvedFrom { get; init; }
+
+    /// <summary>Last day of resolution, included.</summary>
+    public DateOnly? ResolvedTo { get; init; }
 }
 
 internal sealed class TicketListQueryValidator : AbstractValidator<TicketListQuery>
@@ -71,6 +86,10 @@ internal sealed class TicketListQueryValidator : AbstractValidator<TicketListQue
         RuleFor(q => q.Tag)
             .Must(values => Array.TrueForAll(values, v => v is { Length: <= Domain.Entities.Tag.NameMaxLength } && ValidationRules.IsPrintable(v)))
             .WithMessage("Unknown tag.");
+        RuleFor(q => q.CreatedFrom).SensibleDate();
+        RuleFor(q => q.CreatedTo).SensibleDate();
+        RuleFor(q => q.ResolvedFrom).SensibleDate();
+        RuleFor(q => q.ResolvedTo).SensibleDate();
         RuleFor(q => q)
             .Must(q => q.Status.Length + q.Priority.Length + q.DepartmentId.Length + q.TeamId.Length
                 + q.CategoryId.Length + q.Assignee.Length + q.Tag.Length <= MaxValues)

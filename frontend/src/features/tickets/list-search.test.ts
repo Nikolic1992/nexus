@@ -6,7 +6,7 @@ const read = (query: string) => readListSearch(new URLSearchParams(query));
 describe('Ticket list address', () => {
   it('survives a round trip and leaves the defaults out', () => {
     const query =
-      'view=watching&search=vpn&status=New&status=Open&tag=a&overdue=true&sort=-priority&page=3&pageSize=50';
+      'view=watching&search=vpn&status=New&status=Open&tag=a&createdFrom=2027-01-01&createdTo=2027-01-31&overdue=true&dueSoon=true&sort=-priority&page=3&pageSize=50';
 
     expect(writeListSearch(read(query)).toString()).toBe(query);
     expect(writeListSearch(read('')).toString()).toBe('');
@@ -14,7 +14,7 @@ describe('Ticket list address', () => {
 
   it('drops what the API would refuse', () => {
     const search = read(
-      'view=secret&status=Open&status=Burning&sort=passwordHash&page=-2&pageSize=5000&other=1',
+      'view=secret&status=Open&status=Burning&sort=passwordHash&page=-2&pageSize=5000&createdFrom=2027-02-30&resolvedTo=1999-01-01&other=1',
     );
 
     expect(writeListSearch(search).toString()).toBe('status=Open');

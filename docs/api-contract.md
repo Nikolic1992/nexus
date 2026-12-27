@@ -54,7 +54,8 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 | **3, live** | `GET /tags` | `tickets.read` |
 | **3, live** | `GET /assignees?departmentId=&teamId=` | `tickets.assign` |
 | **3, live** | `GET /requesters?search=` | `tickets.update` |
-| 4 | `GET /dashboard/summary`, `/trends`, `/breakdowns`, `/workload`, `/activity` | `tickets.read`, scoped |
+| **4, live** | `GET /dashboard/summary`, `/trends`, `/breakdowns`, `/workload`, `/activity` | `tickets.read`, scoped |
+| **4, live** | `GET /dashboard/performance` | `tickets.read` and `reports.read`, scoped |
 | 5 | `POST /tickets/bulk` | Per action |
 | 5 | `GET /tickets/export` (streamed CSV) | `tickets.read` |
 | 5 | `GET /queues`, `/saved-views` and writes | `tickets.read` |
@@ -100,7 +101,8 @@ A permission alone is not enough to work on a ticket: the caller must also work 
 
 | Topic | Rule |
 | --- | --- |
-| List filters | `status`, `priority`, `departmentId`, `teamId`, `categoryId`, `tag` and `assignee` can be repeated. `requester`, `watching=true` and `overdue=true` cannot. `assignee` accepts `me` and `none`, `requester` accepts `me` |
+| List filters | `status`, `priority`, `departmentId`, `teamId`, `categoryId`, `tag` and `assignee` can be repeated. `requester`, `watching=true`, `overdue=true`, `dueSoon=true` (the next seven days) and the days below cannot. `assignee` accepts `me` and `none`, `requester` accepts `me` |
+| Days | `createdFrom`, `createdTo`, `resolvedFrom` and `resolvedTo` take days such as `2027-01-31`, first and last included, in the organisation's time zone |
 | Sort fields | `number`, `subject`, `status`, `priority`, `department`, `requester`, `assignee`, `dueAt`, `createdAt`, `updatedAt` |
 | `search` | Every word must begin a word of the subject or description. A ticket number such as `NEX-000128` finds that ticket |
 | Create | `requesterId`, `teamId`, `assigneeId`, `dueAt` and `tags` return 400 unless the caller works in the department. `departments[].worksHere` says where that is |
@@ -119,3 +121,31 @@ A permission alone is not enough to work on a ticket: the caller must also work 
 | `ticket.invalid_transition` | 422 | The lifecycle does not allow this status next |
 | `ticket.closed` | 422 | Reopen the ticket first |
 | `ticket.related_to_itself` | 422 | A ticket cannot be linked to itself |
+
+### Dashboard
+
+`summary`, `trends`, `breakdowns` and `performance` report on a period. `workload` and `activity` describe the present and take no parameters. [What the dashboard counts](dashboard-metrics.md) defines every number.
+
+| Parameter | Rule |
+| --- | --- |
+| `range` | `Today`, `Last7Days`, `Last30Days` (the default), `Last90Days` or `Custom` |
+| `from`, `to` | Days such as `2027-01-31`, both included. Required with `Custom` and refused otherwise. At most 366 days, and not in the future |
+
+The answer repeats the period as the server understood it. `from` and `to` can be given to the date filters of `GET /tickets` unchanged:
+
+```json
+{
+  "period": { "from": "2027-01-01", "to": "2027-01-30", "today": "2027-01-30", "timeZone": "Europe/Belgrade" },
+  "created": { "current": 31, "previous": 12 },
+  "resolved": { "current": 8, "previous": 9 },
+  "averageResolutionMinutes": { "current": 3024, "previous": null },
+  "open": 25,
+  "unassigned": 7,
+  "overdue": 2,
+  "calculatedAt": "2027-01-30T09:00:00Z"
+}
+```
+
+- An average is `null` when nothing was resolved.
+- `trends.bucketSize` is `Hour`, `Day`, `Week` or `Month`. Each point has its first and last day, and `startsAt`, the exact moment it begins. Only `startsAt` tells the two equal hours of an autumn night apart.
+- `performance.departmentIds` are the departments that were counted. Use them with `assignee` to list what an agent has open.

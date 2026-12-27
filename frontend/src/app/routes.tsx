@@ -1,11 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { redirect, type RouteObject } from 'react-router';
+import type { RouteObject } from 'react-router';
 import { AppShell } from '@/components/layout/app-shell';
 import type { RouteHandle } from '@/components/layout/breadcrumbs';
 import { AccountMenu } from '@/features/auth/components/account-menu';
 import { AuthLayout } from '@/features/auth/components/auth-layout';
 import { SignedInArea } from '@/features/auth/components/signed-in-area';
 import { requireGuest, requireUser } from '@/features/auth/route-guards';
+import { readPeriod } from '@/features/dashboard/period';
+import { dashboardQueries } from '@/features/dashboard/queries/dashboard.options';
 import { systemStatusOptions } from '@/features/system/queries/system.options';
 import { TicketCrumb } from '@/features/tickets/components/ticket-crumb';
 import { readListSearch, toApiQuery } from '@/features/tickets/list-search';
@@ -56,8 +58,23 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
             </SignedInArea>
           ),
           children: [
-            // The Overview dashboard takes this address in Phase 4.
-            { index: true, element: <></>, loader: () => redirect('/tickets') },
+            {
+              index: true,
+              loader: ({ request }) => {
+                const period = readPeriod(new URL(request.url).searchParams);
+                return preload(
+                  Promise.all([
+                    queryClient.query(dashboardQueries.summary(period)),
+                    queryClient.query(dashboardQueries.trends(period)),
+                    queryClient.query(dashboardQueries.breakdowns(period)),
+                  ]),
+                );
+              },
+              lazy: async () => {
+                const { OverviewPage } = await import('@/features/dashboard/pages/overview-page');
+                return { Component: OverviewPage };
+              },
+            },
             {
               path: 'account',
               lazy: async () => {

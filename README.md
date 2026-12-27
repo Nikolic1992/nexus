@@ -4,7 +4,7 @@
 
 NEXUS is an enterprise service management and ticketing platform for IT, HR, Finance, Operations and Customer Support teams.
 
-> **Status: Phase 3 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The dashboard, SLA and notifications are not built yet. See the [roadmap](docs/roadmap.md).
+> **Status: Phase 4 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. SLA and notifications are not built yet. See the [roadmap](docs/roadmap.md).
 
 ## Stack
 
@@ -146,5 +146,6 @@ docs                               Architecture, decisions and roadmap.
 - [Frontend architecture](docs/frontend-architecture.md): queries, forms, tables, API client
 - [Database design and ERD](docs/database.md)
 - [API contract](docs/api-contract.md)
+- [What the dashboard counts](docs/dashboard-metrics.md): the definition of every number
 - [Roadmap, risks and spec conflicts](docs/roadmap.md)
 - [Architecture decision records](docs/adr)

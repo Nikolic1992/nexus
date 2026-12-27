@@ -1,3 +1,4 @@
+import { parseISO } from 'date-fns';
 import { ticketPriorities, ticketStatuses } from './schemas/ticket.schemas';
 
 export const DEFAULT_SORT = '-updatedAt';
@@ -29,13 +30,21 @@ export const listFilters = [
 ] as const;
 export type ListFilter = (typeof listFilters)[number];
 
+/** Days as "2027-01-31", first and last included. The organisation's time zone decides when they begin. */
+export const dateFilters = ['createdFrom', 'createdTo', 'resolvedFrom', 'resolvedTo'] as const;
+export type DateFilter = (typeof dateFilters)[number];
+
 export const views = ['all', 'mine', 'unassigned', 'watching', 'requested'] as const;
 export type View = (typeof views)[number];
 
 export type ListSearch = Readonly<Record<ListFilter, readonly string[]>> & {
+  /** An empty string means no limit. */
+  readonly [filter in DateFilter]: string;
+} & {
   view: View;
   search: string;
   overdue: boolean;
+  dueSoon: boolean;
   sort: string;
   page: number;
   pageSize: number;
@@ -52,6 +61,10 @@ export function readListSearch(params: URLSearchParams): ListSearch {
     const allowed = known[filter];
     return [...new Set(params.getAll(filter))].filter((value) => value && (allowed?.includes(value) ?? true));
   };
+  const day = (filter: DateFilter) => {
+    const text = params.get(filter) ?? '';
+    return isDay(text) ? text : '';
+  };
   const sort = params.get('sort') ?? '';
 
   return {
@@ -64,7 +77,12 @@ export function readListSearch(params: URLSearchParams): ListSearch {
     assignee: values('assignee'),
     categoryId: values('categoryId'),
     tag: values('tag'),
+    createdFrom: day('createdFrom'),
+    createdTo: day('createdTo'),
+    resolvedFrom: day('resolvedFrom'),
+    resolvedTo: day('resolvedTo'),
     overdue: params.get('overdue') === 'true',
+    dueSoon: params.get('dueSoon') === 'true',
     sort: sortFields.includes(sort.replace(/^-/, '')) ? sort : DEFAULT_SORT,
     page: positiveInteger(params.get('page')) ?? 1,
     pageSize: pageSizes.find((size) => String(size) === params.get('pageSize')) ?? DEFAULT_PAGE_SIZE,
@@ -80,7 +98,11 @@ export function writeListSearch(search: ListSearch): URLSearchParams {
   for (const filter of listFilters) {
     for (const value of search[filter]) params.append(filter, value);
   }
+  for (const filter of dateFilters) {
+    if (search[filter]) params.set(filter, search[filter]);
+  }
   if (search.overdue) params.set('overdue', 'true');
+  if (search.dueSoon) params.set('dueSoon', 'true');
   if (search.sort !== DEFAULT_SORT) params.set('sort', search.sort);
   if (search.page > 1) params.set('page', String(search.page));
   if (search.pageSize !== DEFAULT_PAGE_SIZE) params.set('pageSize', String(search.pageSize));
@@ -89,7 +111,19 @@ export function writeListSearch(search: ListSearch): URLSearchParams {
 }
 
 export function hasFilters(search: ListSearch): boolean {
-  return search.search !== '' || search.overdue || listFilters.some((filter) => search[filter].length > 0);
+  return (
+    search.search !== '' ||
+    search.overdue ||
+    search.dueSoon ||
+    listFilters.some((filter) => search[filter].length > 0) ||
+    dateFilters.some((filter) => search[filter] !== '')
+  );
+}
+
+/** The list with these filters, for links from other pages. */
+export function ticketListPath(changes: Partial<ListSearch>): string {
+  const query = writeListSearch({ ...readListSearch(new URLSearchParams()), ...changes }).toString();
+  return query ? `/tickets?${query}` : '/tickets';
 }
 
 /** The query that GET /tickets understands. A view is a preset of ordinary filters. */
@@ -109,10 +143,20 @@ export function toApiQuery({ view, ...search }: ListSearch) {
     requester: view === 'requested' ? 'me' : undefined,
     watching: view === 'watching' ? true : undefined,
     overdue: search.overdue ? true : undefined,
+    dueSoon: search.dueSoon ? true : undefined,
+    createdFrom: search.createdFrom || undefined,
+    createdTo: search.createdTo || undefined,
+    resolvedFrom: search.resolvedFrom || undefined,
+    resolvedTo: search.resolvedTo || undefined,
   };
 }
 
 export type TicketListQuery = ReturnType<typeof toApiQuery>;
+
+/** A real day in the range that the API accepts. */
+export function isDay(text: string): boolean {
+  return /^20\d\d-\d\d-\d\d$/.test(text) && !Number.isNaN(parseISO(text).getTime());
+}
 
 function positiveInteger(text: string | null): number | undefined {
   return text !== null && /^[1-9]\d{0,5}$/.test(text) ? Number(text) : undefined;

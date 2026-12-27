@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { type FieldProps, useTextField } from './use-field';
 
 type TextFieldProps = FieldProps &
-  Pick<ComponentProps<'input'>, 'type' | 'autoComplete' | 'inputMode' | 'min' | 'maxLength'>;
+  Pick<ComponentProps<'input'>, 'type' | 'autoComplete' | 'inputMode' | 'min' | 'max' | 'maxLength'>;
 
 export function TextField({ label, description, ...input }: TextFieldProps) {
   const { inputProps, frame } = useTextField({ label, description });

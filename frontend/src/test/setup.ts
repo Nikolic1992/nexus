@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+// The first test that opens a page also loads its code, which takes a while on a busy machine.
+configure({ asyncUtilTimeout: 3000 });
 
 // jsdom has no layout engine, so it implements neither media queries nor observing sizes.
 Object.defineProperty(window, 'matchMedia', {

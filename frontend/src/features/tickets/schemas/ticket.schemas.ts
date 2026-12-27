@@ -11,6 +11,10 @@ export const ticketStatuses = [
   'Resolved',
   'Closed',
 ] as const;
+/** What the API counts as open: everything that still needs work. */
+export const unfinishedStatuses = ticketStatuses.filter(
+  (status) => status !== 'Resolved' && status !== 'Closed',
+);
 export const ticketPriorities = ['Critical', 'High', 'Medium', 'Low'] as const;
 
 const statusSchema = z.enum(ticketStatuses);

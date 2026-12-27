@@ -1,4 +1,4 @@
-import { ActivityIcon, type LucideIcon, SwatchBookIcon, TicketIcon } from 'lucide-react';
+import { ActivityIcon, LayoutDashboardIcon, type LucideIcon, SwatchBookIcon, TicketIcon } from 'lucide-react';
 
 export interface NavigationItem {
   label: string;
@@ -15,7 +15,10 @@ export interface NavigationSection {
 export const navigation: NavigationSection[] = [
   {
     label: 'Support',
-    items: [{ label: 'Tickets', to: '/tickets', icon: TicketIcon }],
+    items: [
+      { label: 'Overview', to: '/', icon: LayoutDashboardIcon },
+      { label: 'Tickets', to: '/tickets', icon: TicketIcon },
+    ],
   },
   {
     label: 'Administration',

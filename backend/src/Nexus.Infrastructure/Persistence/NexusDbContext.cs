@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Nexus.Application.Common;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
@@ -72,6 +73,10 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options)
         base.OnModelCreating(builder);
         builder.HasDefaultSchema(Schema);
         builder.HasSequence<long>(TicketNumberSequence);
+
+        builder.HasDbFunction(typeof(SqlFunctions).GetMethod(nameof(SqlFunctions.WidthBucket))!)
+            .HasName("width_bucket")
+            .IsBuiltIn();
 
         // External logins, two-factor tokens and per-user claims are not used. Permissions have their own
         // table, so role claims are not needed either.

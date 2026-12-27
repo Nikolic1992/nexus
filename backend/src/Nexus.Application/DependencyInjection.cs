@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Application.Features.Auth;
+using Nexus.Application.Features.Dashboard;
 using Nexus.Application.Features.Directory;
 using Nexus.Application.Features.Tickets;
 
@@ -22,6 +23,7 @@ public static class DependencyInjection
 
         services.AddTickets();
         services.AddDirectory();
+        services.AddDashboard();
 
         return services;
     }
@@ -55,5 +57,16 @@ public static class DependencyInjection
         services.AddScoped<ListTagsHandler>();
         services.AddScoped<ListAssigneesHandler>();
         services.AddScoped<SearchRequestersHandler>();
+    }
+
+    private static void AddDashboard(this IServiceCollection services)
+    {
+        services.AddSingleton<DashboardCache>();
+        services.AddScoped<DashboardSummaryHandler>();
+        services.AddScoped<DashboardTrendsHandler>();
+        services.AddScoped<DashboardBreakdownsHandler>();
+        services.AddScoped<DashboardPerformanceHandler>();
+        services.AddScoped<DashboardWorkloadHandler>();
+        services.AddScoped<DashboardActivityHandler>();
     }
 }

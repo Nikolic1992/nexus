@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
 using Nexus.Application.Identity;
@@ -12,14 +13,36 @@ namespace Nexus.Application.Features.Tickets;
 /// Whose eyes a request looks through. The role decides which tickets are in reach, and permissions
 /// decide what may be done with them (ADR 0007).
 /// </summary>
+/// <param name="TimeZone">Of the organisation. Days in filters and reports begin and end by it.</param>
 /// <param name="DepartmentIds">Departments this person works in. Always empty for a Requester.</param>
 public sealed record TicketViewer(
     Guid UserId,
     Guid OrganizationId,
+    TimeZoneInfo TimeZone,
     bool SeesWholeOrganization,
     IReadOnlyList<Guid> DepartmentIds,
     IReadOnlyList<string> Permissions)
 {
+    /// <summary>
+    /// Identifies the set of tickets that <see cref="TicketVisibility"/> lets through, inside the
+    /// organisation. Whatever is cached about tickets has to carry it in the key, so everything that the
+    /// filter looks at has to be part of it.
+    /// </summary>
+    public string Scope
+    {
+        get
+        {
+            if (SeesWholeOrganization)
+            {
+                return "all";
+            }
+
+            // Hashed, because the length of a cache key is limited and the number of departments is not.
+            var departments = SHA256.HashData(DepartmentIds.Order().SelectMany(id => id.ToByteArray()).ToArray());
+            return $"{UserId:N}:{Convert.ToHexStringLower(departments)}";
+        }
+    }
+
     /// <summary>
     /// True for people who handle the department's tickets. An IT agent who asks HR for something is an
     /// ordinary requester there: no internal notes, and no working on their own request.
@@ -62,6 +85,7 @@ public sealed class TicketViewerReader(IApplicationDbContext db, IUserAccessRead
             .Select(u => new
             {
                 u.OrganizationId,
+                TimeZoneId = db.Organizations.Where(o => o.Id == u.OrganizationId).Select(o => o.TimeZoneId).Single(),
                 DepartmentIds = db.TeamMembers
                     .Where(m => m.UserId == userId)
                     .Join(db.Teams.Where(t => t.IsActive), m => m.TeamId, t => t.Id, (_, t) => t.DepartmentId)
@@ -80,6 +104,7 @@ public sealed class TicketViewerReader(IApplicationDbContext db, IUserAccessRead
         return new TicketViewer(
             userId,
             user.OrganizationId,
+            TimeZoneInfo.FindSystemTimeZoneById(user.TimeZoneId),
             access.Roles.Any(role => role is Roles.Admin or Roles.SuperAdmin),
             // A Requester who is listed in a team by mistake must not gain its tickets.
             worksInDepartments ? user.DepartmentIds : [],
@@ -103,7 +128,20 @@ public static class TicketVisibility
     }
 
     /// <summary>
-    /// The same for what belongs to a ticket. Internal rows are left out here, in the query, for everyone
+    /// Visible tickets of the departments the viewer works in, without what they merely requested elsewhere.
+    /// For reports about teams and colleagues, which one's own requests would distort.
+    /// </summary>
+    public static IQueryable<Ticket> HandledBy(this IQueryable<Ticket> tickets, TicketViewer viewer)
+    {
+        var visible = tickets.VisibleTo(viewer);
+
+        return viewer.SeesWholeOrganization
+            ? visible
+            : visible.Where(t => viewer.DepartmentIds.Contains(t.DepartmentId));
+    }
+
+    /// <summary>
+    /// Visibility of what belongs to a ticket. Internal rows are left out here, in the query, for everyone
     /// who does not work in the ticket's department.
     /// </summary>
     public static IQueryable<T> VisibleTo<T>(this IQueryable<T> content, IQueryable<Ticket> tickets, TicketViewer viewer)

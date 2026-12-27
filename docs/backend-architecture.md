@@ -115,9 +115,18 @@ The ticket change, its history row and its outbox message always share one trans
 | --- | --- | --- | --- |
 | Departments, teams, categories | `ref:{org}:…` | 10 min | Any write to that type |
 | User roles, permissions and security stamp | `perm:{user}` | 60 s, Redis only | Sign-in, password change. Role changes will invalidate it from Phase 8 |
-| Dashboard aggregates | `dash:{org}:{scope}:{range}` | 60 s | Expiry only |
+| Dashboard aggregates | `dash:{org}:{scope}:{report}:{from}-{to}` | 60 s | Expiry only |
 
-Tickets are never cached: they change constantly, and stale status misleads agents. The dashboard key includes the visibility scope, so one user's numbers cannot be served to another.
+Tickets are never cached: they change constantly, and stale status misleads agents. The dashboard's recent activity is not cached either.
+
+`{scope}` is `TicketViewer.Scope`. It is `all` for people who see the whole organisation, who can share one entry. For everyone else it holds the user, because people also see tickets they asked for, and a hash of their departments, so a change of team takes effect at once. Anything that decides what a viewer sees must be part of it.
+
+## Dashboard
+
+- Every aggregate starts from `VisibleTo(viewer)`, or from `HandledBy(viewer)` where only departments count in which the viewer works. Conditions such as "overdue" live in `TicketConditions`, which the ticket list uses too.
+- `DashboardPeriod` turns a range into exact moments. `TimeZoneExtensions` in the domain handles midnight, skipped hours and repeated hours; the SLA calendar can build on it.
+- Trends are one query: `width_bucket` assigns each ticket to a point through an array of boundaries. That handles days of 23 and 25 hours without any date arithmetic in SQL.
+- [What the dashboard counts](dashboard-metrics.md) defines the numbers. `DashboardNumbersTests` compares all of them with separate SQL and with the ticket list, for seven people and five periods.
 
 ## Observability
 

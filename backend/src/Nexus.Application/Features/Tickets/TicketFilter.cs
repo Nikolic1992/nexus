@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Interfaces;
+using Nexus.Domain.Common;
 using Nexus.Domain.Entities;
 using Nexus.Domain.Enums;
 
@@ -11,6 +12,8 @@ namespace Nexus.Application.Features.Tickets;
 /// </summary>
 public sealed class TicketFilter(IApplicationDbContext db, ITicketSql sql, TimeProvider timeProvider)
 {
+    public static readonly TimeSpan DueSoonWindow = TimeSpan.FromDays(7);
+
     public IQueryable<Ticket> Apply(TicketViewer viewer, TicketListQuery query)
     {
         var tickets = db.Tickets.AsNoTracking().VisibleTo(viewer);
@@ -68,14 +71,62 @@ public sealed class TicketFilter(IApplicationDbContext db, ITicketSql sql, TimeP
 
         if (query.Overdue)
         {
-            var now = timeProvider.GetUtcNow();
-            tickets = tickets.Where(t =>
-                t.DueAt < now && t.Status != TicketStatus.Resolved && t.Status != TicketStatus.Closed);
+            tickets = tickets.Unfinished().Overdue(timeProvider.GetUtcNow());
         }
+
+        if (query.DueSoon)
+        {
+            var now = timeProvider.GetUtcNow();
+            tickets = tickets.Unfinished().Where(t => t.DueAt >= now && t.DueAt < now + DueSoonWindow);
+        }
+
+        tickets = tickets
+            .CreatedWithin(StartOf(query.CreatedFrom, viewer), EndOf(query.CreatedTo, viewer))
+            .ResolvedWithin(StartOf(query.ResolvedFrom, viewer), EndOf(query.ResolvedTo, viewer));
 
         return string.IsNullOrWhiteSpace(query.Search) ? tickets : sql.Search(tickets, query.Search);
     }
 
+    private static DateTimeOffset? StartOf(DateOnly? day, TicketViewer viewer) =>
+        day is { } date ? viewer.TimeZone.StartOfDay(date) : null;
+
+    private static DateTimeOffset? EndOf(DateOnly? day, TicketViewer viewer) => StartOf(day?.AddDays(1), viewer);
+
     private static Guid ToUserId(string value, TicketViewer viewer) =>
         value == TicketListQuery.Me ? viewer.UserId : Guid.Parse(value);
+}
+
+/// <summary>
+/// Conditions that the list and the dashboard share, so that a number and the list behind it cannot drift
+/// apart.
+/// </summary>
+internal static class TicketConditions
+{
+    public static IQueryable<Ticket> Unfinished(this IQueryable<Ticket> tickets) =>
+        tickets.Where(t => t.Status != TicketStatus.Resolved && t.Status != TicketStatus.Closed);
+
+    /// <summary>Whose due date has passed. Means something only for unfinished tickets.</summary>
+    public static IQueryable<Ticket> Overdue(this IQueryable<Ticket> tickets, DateTimeOffset now) =>
+        tickets.Where(t => t.DueAt < now);
+
+    /// <param name="tickets">The tickets to choose from.</param>
+    /// <param name="start">The first instant, or nothing for no limit.</param>
+    /// <param name="end">The instant after the last one, or nothing for no limit.</param>
+    public static IQueryable<Ticket> CreatedWithin(
+        this IQueryable<Ticket> tickets, DateTimeOffset? start, DateTimeOffset? end)
+    {
+        tickets = start is null ? tickets : tickets.Where(t => t.CreatedAt >= start);
+        return end is null ? tickets : tickets.Where(t => t.CreatedAt < end);
+    }
+
+    /// <summary>
+    /// By the resolution that stands today. Reopening a ticket withdraws it, so such a ticket is not counted
+    /// until it is resolved again.
+    /// </summary>
+    public static IQueryable<Ticket> ResolvedWithin(
+        this IQueryable<Ticket> tickets, DateTimeOffset? start, DateTimeOffset? end)
+    {
+        tickets = start is null ? tickets : tickets.Where(t => t.ResolvedAt >= start);
+        return end is null ? tickets : tickets.Where(t => t.ResolvedAt < end);
+    }
 }

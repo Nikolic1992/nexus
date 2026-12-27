@@ -8,7 +8,7 @@
 | 1 ✅ | Running foundation | Both apps build, run and pass tests against real PostgreSQL and Redis |
 | 2 ✅ | Accounts, sessions, permissions, **rate limits on sign-in** | Tests show that a replayed refresh token revokes its family and that missing permissions return 403 |
 | 3 ✅ | Tickets, **including version checks, idempotency, history and outbox writes** | Tests cover concurrent edits, duplicate creates and every status transition |
-| 4 | Dashboard | Every number matches a query over seeded data; users see only their scope |
+| 4 ✅ | Dashboard | Every number matches a query over seeded data; users see only their scope |
 | 5 | Shared table, bulk actions, saved views, CSV | Export equals the filtered list, streams, and escapes formulas |
 | 6 | SLA and workflow engine | Tests cover weekends, holidays, daylight saving changes and pauses |
 | 7 | Outbox dispatcher hardening, caching, query tuning | Targets measured on 100,000 tickets |
@@ -52,7 +52,18 @@
 | An attachment or comment cannot be edited or removed | Not in the requirements. Deleting the ticket hides both | When it is asked for |
 | Two simultaneous uploads can exceed 50 files by one or two | The limit guards against abuse, so it is not worth a lock | Not planned |
 | Files are not scanned for viruses | Needs a scanning service | Phase 9 decides |
-| Speed has not been measured with many tickets | Needs the 100,000-ticket data set | Phase 7 |
+| Speed has not been measured systematically with many tickets | Needs the 100,000-ticket data set | Phase 7 |
+
+## Known limits of the dashboard
+
+| Limit | Why | When it changes |
+| --- | --- | --- |
+| No SLA compliance or breaches. "Overdue" uses the due date someone entered | There are no SLA targets yet | Phase 6 |
+| The time to resolve is a mean, which one very old ticket can distort | EF Core cannot translate a median. The table shows how many tickets each average rests on | When the mean misleads someone |
+| It is calendar time, not working time | Business hours arrive with the SLA engine | Phase 6 |
+| Figures can be up to two minutes old | One minute in the server's cache and one in the browser | Not planned |
+| Tickets without a team, and single hours, are not links | The ticket list has no such filters | When someone needs it |
+| Moving a ticket moves its past figures to the new department | Reports describe tickets as they are now | Phase 8 reports, if history is needed |
 
 ## Versions held back on purpose
 

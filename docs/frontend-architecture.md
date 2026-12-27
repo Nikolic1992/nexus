@@ -13,7 +13,7 @@ src/features/<name>/
   components/  pages/
 ```
 
-Features may import from `lib` and `components`. They do not import from each other's internals; `features/auth` and `features/directory` are the two that others build on. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
+Features may import from `lib` and `components`. They do not import from each other's internals; `features/auth` and `features/directory` are the two that others build on. `features/dashboard` also builds on `features/tickets`, because its numbers are links to the ticket list: `ticketListPath(filters)` writes their addresses. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
 
 `features/tickets` is the fullest example of this structure. `features/directory` holds what several features need to choose from: departments, teams, categories, tags and people. The examples below are shortened.
 
@@ -94,6 +94,8 @@ Keys are hierarchical. Invalidating `ticketKeys.lists()` refreshes every filtere
 | Default | 30 s | Avoids refetching while moving between pages |
 | Departments, categories | 5 min | Rarely change |
 | Ticket detail, comments, history | 5 s | People act on them, so they are checked again whenever they are shown. The seconds let the request from the route's loader serve the page as well |
+| Dashboard reports | 60 s | The server keeps them for a minute, so asking sooner gives the same answer |
+| Dashboard activity | 0 | Someone who returns from a ticket expects to see what they did |
 
 **Mutations** are factories too:
 
@@ -163,7 +165,7 @@ export function CreateTicketForm({ onCreated }: { onCreated: (id: string) => voi
 }
 ```
 
-`useAppForm` in `components/form` comes from TanStack's own `createFormHook`. It registers shared fields (`TextField`, `TextAreaField`, `SelectField`, `TagsField`, `PasswordField`, `SubmitButton`) without hiding the library's API. `serverErrors(error)` produces the argument for `setErrorMap` shown above. `Form` prevents the page reload and moves focus to the first invalid field. Each field links its message through `aria-describedby`, and the submit button is disabled while a submission is running. The sign-in, registration and account pages are working examples.
+`useAppForm` in `components/form` comes from TanStack's own `createFormHook`. It registers shared fields (`TextField`, `TextAreaField`, `SelectField`, `TagsField`, `PasswordField`, `SubmitButton`) without hiding the library's API. `serverErrors(error)` produces the argument for `setErrorMap` shown above. `Form` prevents the page reload and moves focus to the first invalid field. Each field links its message through `aria-describedby`, and the submit button is disabled while a submission is running. It takes the focus only once the click is complete: leaving a field removes its message, which would move the button away from under the pointer. The sign-in, registration and account pages are working examples.
 
 ## Tables: TanStack Table 9, server-driven
 
@@ -213,6 +215,16 @@ export function TicketTable() {
 - Search input is debounced by 300 ms before it reaches the key. The replaced request is cancelled through its `AbortSignal`.
 - "Select all matching" sends the filter to the server, not thousands of identifiers.
 - Phase 5 extracts the shared `DataTable` once two real tables exist to design it from.
+
+## Dashboard and charts
+
+- The period lives in the address: `?range=7d`, or `?from=2027-01-01&to=2027-01-31`. The server decides which day is today and returns the exact days, which links to the list then use.
+- Each panel is its own query, so each loads and fails alone. While another period loads, the old figures stay visible, faded.
+- Charts use Recharts, which loads after the page because it is larger than the rest of it. Bars with a label and a number are ordinary lists of links (`BarList`).
+- Every chart has a legend when it shows more than one series, a tooltip for mouse and arrow keys, an accessible name, and a button that shows the same numbers as a table. In the table the numbers are links.
+- Series take `--chart-1` (what came in, or a single series) and `--chart-2` (what was resolved). Both were checked for colour blindness and contrast in both themes. Text never takes a series colour.
+- Format days from the API with `formatDays`. `new Date('2027-01-31')` is midnight in London, which is the day before in New York.
+- jsdom has no layout, so charts draw nothing in tests. Tests read the table instead.
 
 ## Design language
 

@@ -4,25 +4,12 @@ import { Avatar } from '@/components/avatar';
 import { Timestamp } from '@/components/timestamp';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatDateTime } from '@/lib/format';
-import { statusLabels } from '../labels';
+import { displayValue, headlineOf } from '../activity-text';
 import { ticketQueries } from '../queries/ticket.options';
-import { type HistoryEntry, ticketStatuses } from '../schemas/ticket.schemas';
+import type { HistoryEntry } from '../schemas/ticket.schemas';
 import { InternalLabel } from './conversation';
 
 type Change = HistoryEntry['changes'][number];
-
-const headlines: Record<string, string> = {
-  Created: 'opened the ticket',
-  Edited: 'edited the ticket',
-  PriorityChanged: 'changed the priority',
-  AssignmentChanged: 'changed the assignment',
-  StatusChanged: 'changed the status',
-  AttachmentAdded: 'attached a file',
-  RelatedTicketAdded: 'linked a ticket',
-  RelatedTicketRemoved: 'removed a link',
-  Deleted: 'deleted the ticket',
-};
 
 const fieldLabels: Record<string, string> = {
   subject: 'Subject',
@@ -96,11 +83,6 @@ export function Activity({ ticketId }: { ticketId: string }) {
   );
 }
 
-function headlineOf({ action, isInternal }: HistoryEntry): string {
-  if (action === 'CommentAdded') return isInternal ? 'wrote an internal note' : 'replied';
-  return headlines[action] ?? 'changed the ticket';
-}
-
 function ChangeLine({ change: { field, from, to } }: { change: Change }) {
   const label = fieldLabels[field] ?? field;
 
@@ -115,14 +97,8 @@ function ChangeLine({ change: { field, from, to } }: { change: Change }) {
 
   return (
     <p className="break-words text-muted-foreground">
-      {label}: {from !== null && <s>{display(field, from)}</s>} {from !== null && to !== null && '→ '}
-      {to === null ? 'removed' : <span className="text-foreground">{display(field, to)}</span>}
+      {label}: {from !== null && <s>{displayValue(field, from)}</s>} {from !== null && to !== null && '→ '}
+      {to === null ? 'removed' : <span className="text-foreground">{displayValue(field, to)}</span>}
     </p>
   );
-}
-
-function display(field: string, value: string): string {
-  if (field === 'dueAt') return formatDateTime(value);
-  const status = field === 'status' && ticketStatuses.find((name) => name === value);
-  return status ? statusLabels[status].label : value;
 }

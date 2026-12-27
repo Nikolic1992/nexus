@@ -1,0 +1,203 @@
+using Microsoft.EntityFrameworkCore;
+using Nexus.Application.Common;
+using Nexus.Application.Features.Tickets;
+using Nexus.Application.Interfaces;
+using Nexus.Domain.Entities;
+using Nexus.Domain.Enums;
+
+namespace Nexus.Application.Features.Dashboard;
+
+/// <summary>The key figures: what came in and went out during the period, and what is open now.</summary>
+public sealed class DashboardSummaryHandler(DashboardCache cache, TicketViewerReader viewers, TimeProvider timeProvider)
+{
+    public async Task<DashboardSummary> HandleAsync(Guid userId, DashboardQuery query, CancellationToken cancellationToken)
+    {
+        var viewer = await viewers.GetAsync(userId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var period = DashboardPeriod.Create(query, viewer.TimeZone, now);
+
+        return await cache.GetAsync(viewer, "summary", period, async (db, ct) =>
+        {
+            var tickets = db.Tickets.VisibleTo(viewer);
+            var open = await tickets
+                .Unfinished()
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    Count = g.Count(),
+                    Unassigned = g.Count(t => t.AssigneeId == null),
+                    Overdue = g.Count(t => t.DueAt < now),
+                })
+                .SingleOrDefaultAsync(ct);
+            var current = await ResolvedAsync(tickets, period.Start, period.End, ct);
+            var previous = await ResolvedAsync(tickets, period.PreviousStart, period.PreviousEnd, ct);
+
+            return new DashboardSummary(
+                PeriodInfo.Of(period),
+                new ComparedCount(
+                    await tickets.CreatedWithin(period.Start, period.End).CountAsync(ct),
+                    await tickets.CreatedWithin(period.PreviousStart, period.PreviousEnd).CountAsync(ct)),
+                new ComparedCount(current.Count, previous.Count),
+                new ComparedDuration(current.Minutes, previous.Minutes),
+                open?.Count ?? 0,
+                open?.Unassigned ?? 0,
+                open?.Overdue ?? 0,
+                now);
+        }, cancellationToken);
+    }
+
+    private static async Task<(int Count, double? Minutes)> ResolvedAsync(
+        IQueryable<Ticket> tickets, DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)
+    {
+        var resolved = await tickets
+            .ResolvedWithin(start, end)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Minutes = g.Average(t => (t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes) })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return resolved is null ? (0, null) : (resolved.Count, resolved.Minutes);
+    }
+}
+
+/// <summary>Created and resolved tickets, and the time to resolve them, along the period.</summary>
+public sealed class DashboardTrendsHandler(DashboardCache cache, TicketViewerReader viewers, TimeProvider timeProvider)
+{
+    public async Task<DashboardTrends> HandleAsync(Guid userId, DashboardQuery query, CancellationToken cancellationToken)
+    {
+        var viewer = await viewers.GetAsync(userId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var period = DashboardPeriod.Create(query, viewer.TimeZone, now);
+
+        return await cache.GetAsync(viewer, "trends", period, async (db, ct) =>
+        {
+            var tickets = db.Tickets.VisibleTo(viewer);
+            var starts = period.Buckets.Select(b => b.StartsAt).ToArray();
+
+            var created = await tickets
+                .CreatedWithin(period.Start, period.End)
+                .GroupBy(t => SqlFunctions.WidthBucket(t.CreatedAt, starts))
+                .Select(g => new { Position = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.Position, g => g.Count, ct);
+            var resolved = await tickets
+                .ResolvedWithin(period.Start, period.End)
+                .GroupBy(t => SqlFunctions.WidthBucket(t.ResolvedAt!.Value, starts))
+                .Select(g => new
+                {
+                    Position = g.Key,
+                    Count = g.Count(),
+                    Minutes = g.Average(t => (t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes),
+                })
+                .ToDictionaryAsync(g => g.Position, ct);
+
+            return new DashboardTrends(
+                PeriodInfo.Of(period),
+                period.BucketSize,
+                [.. period.Buckets.Select((bucket, index) =>
+                {
+                    var done = resolved.GetValueOrDefault(index + 1);
+                    return new TrendPoint(
+                        bucket.From, bucket.To, bucket.StartsAt, created.GetValueOrDefault(index + 1), done?.Count ?? 0, done?.Minutes);
+                })],
+                now);
+        }, cancellationToken);
+    }
+}
+
+/// <summary>The tickets opened in the period by status, priority and department.</summary>
+public sealed class DashboardBreakdownsHandler(DashboardCache cache, TicketViewerReader viewers, TimeProvider timeProvider)
+{
+    public async Task<DashboardBreakdowns> HandleAsync(Guid userId, DashboardQuery query, CancellationToken cancellationToken)
+    {
+        var viewer = await viewers.GetAsync(userId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var period = DashboardPeriod.Create(query, viewer.TimeZone, now);
+
+        return await cache.GetAsync(viewer, "breakdowns", period, async (db, ct) =>
+        {
+            // One pass over the tickets, so the three lists always add up to the same total.
+            var groups = await (
+                from grouped in db.Tickets
+                    .VisibleTo(viewer)
+                    .CreatedWithin(period.Start, period.End)
+                    .GroupBy(t => new { t.Status, t.Priority, t.DepartmentId })
+                    .Select(g => new { g.Key.Status, g.Key.Priority, g.Key.DepartmentId, Count = g.Count() })
+                join department in db.Departments on grouped.DepartmentId equals department.Id
+                select new { grouped.Status, grouped.Priority, grouped.DepartmentId, department.Name, grouped.Count })
+                .ToListAsync(ct);
+
+            return new DashboardBreakdowns(
+                PeriodInfo.Of(period),
+                groups.Sum(g => g.Count),
+                [.. Enum.GetValues<TicketStatus>().Select(s => new StatusCount(s, groups.Where(g => g.Status == s).Sum(g => g.Count)))],
+                [.. Enum.GetValues<TicketPriority>().Select(p => new PriorityCount(p, groups.Where(g => g.Priority == p).Sum(g => g.Count)))],
+                [.. groups
+                    .GroupBy(g => new NamedReference(g.DepartmentId, g.Name))
+                    .Select(g => new DepartmentCount(g.Key, g.Sum(x => x.Count)))
+                    .OrderByDescending(d => d.Count).ThenBy(d => d.Department.Name, StringComparer.Ordinal)],
+                now);
+        }, cancellationToken);
+    }
+}
+
+/// <summary>
+/// What each agent resolved. Built from the periods of ownership, so handing over a finished ticket does not
+/// hand over the credit for it.
+/// </summary>
+public sealed class DashboardPerformanceHandler(DashboardCache cache, TicketViewerReader viewers, TimeProvider timeProvider)
+{
+    public const int MaxAgents = 10;
+
+    public async Task<DashboardPerformance> HandleAsync(Guid userId, DashboardQuery query, CancellationToken cancellationToken)
+    {
+        var viewer = await viewers.GetAsync(userId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var period = DashboardPeriod.Create(query, viewer.TimeZone, now);
+
+        return await cache.GetAsync(viewer, "performance", period, async (db, ct) =>
+        {
+            var tickets = db.Tickets.HandledBy(viewer);
+
+            var resolved = await (
+                from ticket in tickets.ResolvedWithin(period.Start, period.End)
+                from assignment in db.TicketAssignments.Where(a =>
+                    a.TicketId == ticket.Id
+                    && a.StartedAt <= ticket.ResolvedAt
+                    && (a.EndedAt == null || a.EndedAt > ticket.ResolvedAt))
+                group new { ticket.CreatedAt, ticket.ResolvedAt } by assignment.AssigneeId into owned
+                select new
+                {
+                    AgentId = owned.Key,
+                    Count = owned.Count(),
+                    Minutes = owned.Average(t => (t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes),
+                }).ToDictionaryAsync(g => g.AgentId, ct);
+            var open = await tickets
+                .Unfinished()
+                .Where(t => t.AssigneeId != null)
+                .GroupBy(t => t.AssigneeId!.Value)
+                .Select(g => new { AgentId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.AgentId, g => g.Count, ct);
+
+            var ids = resolved.Keys.Union(open.Keys).ToArray();
+            var people = await db.Users
+                .Where(u => ids.Contains(u.Id))
+                .Select(u => new PersonReference(u.Id, u.DisplayName))
+                .ToListAsync(ct);
+
+            return new DashboardPerformance(
+                PeriodInfo.Of(period),
+                viewer.SeesWholeOrganization ? [] : viewer.DepartmentIds,
+                people.Count,
+                [.. people
+                    .Select(person =>
+                    {
+                        var done = resolved.GetValueOrDefault(person.Id);
+                        return new AgentPerformance(person, done?.Count ?? 0, done?.Minutes, open.GetValueOrDefault(person.Id));
+                    })
+                    .OrderByDescending(a => a.Resolved)
+                    .ThenByDescending(a => a.Open)
+                    .ThenBy(a => a.Agent.DisplayName, StringComparer.Ordinal)
+                    .Take(MaxAgents)],
+                now);
+        }, cancellationToken);
+    }
+}

@@ -7,13 +7,12 @@ import { listItem, page, stubTicketApi } from '@/test/ticket-data';
 const list = 'GET /tickets';
 
 describe('Ticket list', () => {
-  it('is the start page, and makes one request for route loader and page together', async () => {
+  it('makes one request for route loader and page together', async () => {
     const api = stubTicketApi({ [list]: () => page([listItem()]) });
-    const { router } = renderApp('/');
+    renderApp('/tickets');
 
     const row = await screen.findByRole('row', { name: /Laptop does not start/ });
 
-    expect(router.state.location.pathname).toBe('/tickets');
     expect(within(row).getByRole('link')).toHaveAttribute('href', '/tickets/ticket-1');
     expect(row).toHaveTextContent('NEX-000128');
     expect(api.to(list)).toHaveLength(1);
@@ -55,6 +54,33 @@ describe('Ticket list', () => {
     await router.navigate(-1);
     await waitFor(() => {
       expect(router.state.location.search).toBe('?page=2');
+    });
+  });
+
+  it('says which days a link from the dashboard chose, and lets go of them', async () => {
+    const api = stubTicketApi({ [list]: () => page([listItem()]) });
+    const { router } = renderApp('/tickets?status=Open&resolvedFrom=2026-12-28&resolvedTo=2027-01-03');
+    await screen.findByRole('row', { name: /Laptop/ });
+
+    expect(api.to(list)[0]?.query.get('resolvedFrom')).toBe('2026-12-28');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Remove filter: Resolved 28 Dec 2026 – 3 Jan 2027' }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?status=Open');
+    });
+  });
+
+  it('shows overdue or due soon, never both', async () => {
+    const api = stubTicketApi({ [list]: () => page([listItem()]) });
+    const { router } = renderApp('/tickets?overdue=true');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Due soon' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?dueSoon=true');
+    });
+    await waitFor(() => {
+      expect(api.to(list).at(-1)?.query.get('dueSoon')).toBe('true');
     });
   });
 
@@ -141,6 +167,7 @@ describe('Ticket list', () => {
       'Priority',
       'Department',
       'Overdue',
+      'Due soon',
     ]);
     expect(screen.queryByRole('button', { name: 'Unassigned' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Requester' })).not.toBeInTheDocument();
