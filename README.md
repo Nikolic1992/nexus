@@ -1,5 +1,7 @@
 # NEXUS
 
+[![CI](https://github.com/Nikolic1992/nexus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nikolic1992/nexus/actions/workflows/ci.yml)
+
 **One workspace. Every request. Complete visibility.**
 
 NEXUS is a service desk for the whole company. People ask IT, HR, Finance, Operations or Customer Support for something, and each department works through its requests in one place, with deadlines, reports and a record of who did what.
