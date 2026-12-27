@@ -4,7 +4,7 @@
 
 NEXUS is an enterprise service management and ticketing platform for IT, HR, Finance, Operations and Customer Support teams.
 
-> **Status: Phase 7 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. Response and resolution targets run in business hours, with countdowns, escalation and workflow rules that administrators manage. An audit log records who did what, and events are delivered reliably in the background. Notifications and most administration screens are not built yet. See the [roadmap](docs/roadmap.md).
+> **Status: Phase 8 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. Response and resolution targets run in business hours, with countdowns, escalation and workflow rules that administrators manage. People are notified about what concerns them. Administrators manage users, roles, departments, teams and categories, and managers have reports. An audit log records who did what, and events are delivered reliably in the background. There is no email delivery and no knowledge base. See the [roadmap](docs/roadmap.md).
 
 ## Stack
 
@@ -56,7 +56,7 @@ npm run dev --prefix frontend
 
 The agent and the manager work in IT Support; the administrators see every department. `--seed` also adds a few colleagues in other departments and about 30 example tickets, once. Office hours, two SLA policies and one workflow rule are added while there are none: critical IT tickets go to the IT Escalation team. It never adds demonstration data without a demo password.
 
-You can also register, which creates a Requester. Safari refuses the sign-in cookie on `http://localhost`; use Chrome, Edge or Firefox for local development.
+You can also register, which creates a Requester. An administrator can then give the account another role under **Administration → Users**. Safari refuses the sign-in cookie on `http://localhost`; use Chrome, Edge or Firefox for local development.
 
 ### After updating the code
 
@@ -112,9 +112,9 @@ The API refuses to start without these settings. Development reads them from .NE
 | `RateLimiting__CredentialAttemptsPerMinute` | Password attempts per IP address, 30 by default |
 | `RateLimiting__SubmissionsPerMinute` | New tickets and replies per person, 60 by default |
 | `RateLimiting__UploadsPerMinute` | Uploads per person, 30 by default |
-| `Automation__Enabled` | `false` keeps this instance from running the background jobs: workflow rules, escalations, breach detection, delivery of events and clean-up. At least one instance has to |
+| `Automation__Enabled` | `false` keeps this instance from running the background jobs: workflow rules, escalations, breach detection, delivery of events, notifications and clean-up. At least one instance has to |
 | `Automation__IntervalSeconds` | Pause between two passes of these jobs, 5 by default |
-| `Cleanup__IntervalMinutes`, `Cleanup__DeliveredMessageDays`, `Cleanup__RuleRunDays` | How often old rows are removed (60 minutes), and how long delivered events (7 days) and runs of workflow rules (90 days) are kept |
+| `Cleanup__IntervalMinutes`, `Cleanup__DeliveredMessageDays`, `Cleanup__RuleRunDays`, `Cleanup__NotificationDays` | How often old rows are removed (60 minutes), and how long delivered events (7 days), runs of workflow rules (90 days) and notifications (90 days) are kept |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Address of an OpenTelemetry collector, such as `http://localhost:4317`. Without it, no traces or metrics are collected. The other `OTEL_…` variables work as well |
 
 Without `FileStorage:RootPath`, Development stores attachments in `%LOCALAPPDATA%\nexus-dev\attachments`. When hosting, the folder must survive restarts and be backed up ([ADR 0008](docs/adr/0008-attachment-storage.md)).
@@ -154,6 +154,6 @@ scripts                            Local setup, and measuring with many tickets.
 - [Database design and ERD](docs/database.md)
 - [API contract](docs/api-contract.md)
 - [Performance](docs/performance.md): measurements with 100,000 tickets, and how to repeat them
-- [What the dashboard counts](docs/dashboard-metrics.md): the definition of every number
+- [What the dashboard and the reports count](docs/dashboard-metrics.md): the definition of every number
 - [Roadmap, risks and spec conflicts](docs/roadmap.md)
 - [Architecture decision records](docs/adr)

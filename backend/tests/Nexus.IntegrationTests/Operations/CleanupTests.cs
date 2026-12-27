@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Identity;
+using Nexus.Domain.Enums;
 using Nexus.Infrastructure.Automation;
 using Nexus.Infrastructure.Persistence;
 using Nexus.IntegrationTests.Infrastructure;
@@ -57,6 +58,17 @@ public sealed class CleanupTests(JobsDatabase database) : IClassFixture<JobsData
                 """,
                 Cancellation);
         });
+        // Three events, told 89, 91 and 400 days ago.
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlAsync(
+            $"""
+            WITH events AS (
+                INSERT INTO nexus.ticket_history (id, ticket_id, actor_id, action, is_internal, changes, occurred_at)
+                SELECT gen_random_uuid(), {ticket.Id}, NULL, 'CommentAdded', false, '[]', now() - make_interval(days => days)
+                FROM unnest(ARRAY[89, 91, 400]) days RETURNING id, occurred_at)
+            INSERT INTO nexus.notifications (id, user_id, event_id, ticket_id, kind, is_internal, created_at)
+            SELECT gen_random_uuid(), {admin.Id}, id, {ticket.Id}, 'Commented', false, occurred_at FROM events
+            """,
+            Cancellation));
         var kept = await CountKeptAsync();
 
         await factory.RunAsync<CleanupJob>(job => job.RunAsync(Cancellation));
@@ -67,6 +79,7 @@ public sealed class CleanupTests(JobsDatabase database) : IClassFixture<JobsData
                 ["delivered lately", "given up", "waiting"],
                 await db.OutboxMessages.Where(m => !m.Type.StartsWith("ticket.")).Select(m => m.Type).Distinct().OrderBy(t => t).ToListAsync(Cancellation));
             Assert.Equal(["current-key"], await db.IdempotencyRecords.Where(r => r.Key.EndsWith("-key")).Select(r => r.Key).ToListAsync(Cancellation));
+            Assert.Equal(1, await db.Notifications.CountAsync(n => n.UserId == admin.Id && n.Kind == NotificationKind.Commented, Cancellation));
             Assert.Equal(2, await db.WorkflowExecutions.CountAsync(e => e.RuleId == rule.Id, Cancellation));
             Assert.Equal(
                 [Hash(2)],

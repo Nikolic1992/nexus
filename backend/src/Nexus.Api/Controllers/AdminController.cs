@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Nexus.Api.Authorization;
 using Nexus.Api.Filters;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Administration;
 using Nexus.Application.Features.Audit;
 using Nexus.Application.Features.Operations;
 using Nexus.Application.Identity;
@@ -47,4 +48,24 @@ public sealed class AdminController : ControllerBase
     public Task<RetryResult> RetryFailedWork(
         RetryFailedWorkRequest request, [FromServices] FailedWorkHandler handler, CancellationToken cancellationToken) =>
         handler.RetryAsync(User.GetUserId(), request, cancellationToken);
+
+    /// <summary>Returns the settings of the organisation.</summary>
+    [HttpGet("settings")]
+    [HasPermission(Permissions.SettingsManage)]
+    [ProducesResponseType<OrganizationSettings>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public Task<OrganizationSettings> GetSettings(
+        [FromServices] SettingsHandler handler, CancellationToken cancellationToken) =>
+        handler.GetAsync(User.GetUserId(), cancellationToken);
+
+    /// <summary>Changes the settings. Another time zone moves the deadlines of all open tickets.</summary>
+    [HttpPut("settings")]
+    [HasPermission(Permissions.SettingsManage)]
+    [ProducesResponseType<OrganizationSettings>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<OrganizationSettings> ReplaceSettings(
+        SettingsRequest request, [FromServices] SettingsHandler handler, CancellationToken cancellationToken) =>
+        handler.ReplaceAsync(User.GetUserId(), request, cancellationToken);
 }

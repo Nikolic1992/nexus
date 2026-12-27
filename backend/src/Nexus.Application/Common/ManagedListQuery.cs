@@ -1,7 +1,7 @@
 using FluentValidation;
-using Nexus.Application.Common;
+using Microsoft.EntityFrameworkCore;
 
-namespace Nexus.Application.Features.Sla;
+namespace Nexus.Application.Common;
 
 /// <summary>A page of one of the lists that administrators keep. They share the shape and not the sort fields.</summary>
 public abstract record ManagedListQuery : IPagedQuery
@@ -22,5 +22,20 @@ internal static class ManagedLists
         validator.Paged();
         validator.RuleFor(q => q.Sort)
             .Must(fields.IsValid).WithMessage($"Sort by up to three of: {string.Join(", ", fields.Names)}.");
+    }
+}
+
+internal static class VersionCheck
+{
+    /// <summary>
+    /// Refuses a change that was based on an older version. Two that both pass are told apart by the
+    /// concurrency token when they save.
+    /// </summary>
+    public static void Ensure(int current, int sent)
+    {
+        if (current != sent)
+        {
+            throw new DbUpdateConcurrencyException($"Version {sent} was sent, but the record is at {current}.");
+        }
     }
 }

@@ -34,4 +34,4 @@ A second table would hold the same facts twice, and the two would drift apart. T
 
 - A department without teams has no agents. The seeder therefore gives each new department at least one.
 - An agent cannot belong to a department without choosing a team. If that is ever needed, a general team solves it.
-- Membership is read for each request, so removing someone from a team takes effect at once.
+- Membership is read for each request, so removing someone from a team takes effect at once. Their open tickets go back to the team ([ADR 0011](0011-administration.md)).

@@ -66,6 +66,7 @@ public static class DependencyInjection
         services.AddScoped<ITicketSql, TicketSql>();
         services.AddScoped<IAutomationSql, AutomationSql>();
         services.AddScoped<IQueueSql, QueueSql>();
+        services.AddScoped<IAdministrationSql, AdministrationSql>();
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<DemoDataSeeder>();
     }

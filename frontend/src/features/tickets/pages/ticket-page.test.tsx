@@ -190,6 +190,42 @@ describe('Internal notes and public replies', () => {
     expect(api.to(comments)[0]?.headers.get('Idempotency-Key')).toBeTruthy();
   });
 
+  it('notify the colleagues whose names are picked after an @', async () => {
+    const people = [
+      { id: 'agent-2', displayName: 'Priya Nair' },
+      { id: 'agent-3', displayName: 'Priyanka Rao' },
+    ];
+    const api = stubTicketApi({
+      [read]: () => answer(),
+      [comments]: () => Response.json(comment({ isInternal: true }), { status: 201 }),
+      'GET /tickets/ticket-1/colleagues': () => Response.json(people),
+    });
+    renderApp('/tickets/ticket-1');
+    await userEvent.click(await screen.findByRole('radio', { name: 'Internal note' }));
+    const note = screen.getByRole('textbox', { name: 'Internal note' });
+
+    await userEvent.type(note, 'Ask @Pri');
+    expect(await screen.findByRole('option', { name: /Priya Nair/, selected: true })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(api.to('GET /tickets/ticket-1/colleagues').at(-1)?.query.get('search')).toBe('Pri');
+    });
+    await userEvent.keyboard('{Enter}');
+    expect(note).toHaveValue('Ask @Priya Nair ');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    await userEvent.type(note, 'or @Pri');
+    await userEvent.click(await screen.findByRole('option', { name: /Priyanka Rao/ }));
+    // Somebody whose name is deleted again is not told.
+    await userEvent.type(note, '{Backspace}{Backspace}');
+    await press('Add internal note');
+
+    await waitFor(() => {
+      expect(api.to(comments).map(({ body }) => body)).toEqual([
+        { body: 'Ask @Priya Nair or @Priyanka Ra', isInternal: true, mentions: ['agent-2'] },
+      ]);
+    });
+  });
+
   it('are never offered to a requester', async () => {
     const api = stubTicketApi(
       { [read]: () => answer(asRequester), [comments]: () => Response.json(comment(), { status: 201 }) },

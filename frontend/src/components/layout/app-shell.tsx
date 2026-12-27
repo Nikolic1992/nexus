@@ -15,10 +15,11 @@ interface AppShellProps {
   /** Decide which destinations the navigation offers. */
   permissions: readonly string[];
   search: ReactNode;
+  notifications: ReactNode;
   accountMenu: ReactNode;
 }
 
-export function AppShell({ permissions, search, accountMenu }: AppShellProps) {
+export function AppShell({ permissions, search, notifications, accountMenu }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(() => readPreference(COLLAPSED_KEY) === 'true');
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -97,6 +98,7 @@ export function AppShell({ permissions, search, accountMenu }: AppShellProps) {
 
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {search}
+            {notifications}
             <ThemeMenu />
             {accountMenu}
           </div>

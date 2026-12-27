@@ -45,7 +45,15 @@ internal sealed class ChangeTicketStatusRequestValidator : AbstractValidator<Cha
 
 internal sealed class AddCommentRequestValidator : AbstractValidator<AddCommentRequest>
 {
-    public AddCommentRequestValidator() => RuleFor(r => r.Body).MultiLine(TicketComment.BodyMaxLength, "Write a message.");
+    public AddCommentRequestValidator()
+    {
+        RuleFor(r => r.Body).MultiLine(TicketComment.BodyMaxLength, "Write a message.");
+        RuleFor(r => r.Mentions)
+            .Must((request, mentions) => mentions is not { Count: > 0 } || request.IsInternal)
+            .WithMessage("Only an internal note can mention colleagues.")
+            .Must(mentions => mentions is null || mentions.Count <= AddCommentRequest.MaxMentions)
+            .WithMessage($"Mention {AddCommentRequest.MaxMentions} people or fewer.");
+    }
 }
 
 internal sealed class AddRelatedTicketRequestValidator : AbstractValidator<AddRelatedTicketRequest>

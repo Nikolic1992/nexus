@@ -12,8 +12,14 @@ public static class AuditEntities
     public const string BusinessHours = "BusinessHours";
     public const string WorkflowRule = "WorkflowRule";
     public const string FailedWork = "FailedWork";
+    public const string Role = "Role";
+    public const string Department = "Department";
+    public const string Team = "Team";
+    public const string Category = "Category";
+    public const string Settings = "Settings";
 
-    public static IReadOnlyList<string> All { get; } = [Ticket, User, SlaPolicy, BusinessHours, WorkflowRule, FailedWork];
+    public static IReadOnlyList<string> All { get; } =
+        [Ticket, User, Role, Department, Team, Category, SlaPolicy, BusinessHours, WorkflowRule, Settings, FailedWork];
 }
 
 public static class AuditActions
@@ -22,6 +28,18 @@ public static class AuditActions
     public const string UserRenamed = "user.renamed";
     public const string PasswordChanged = "user.password_changed";
     public const string SignedOutEverywhere = "user.signed_out_everywhere";
+    public const string UserChanged = "user.changed";
+    public const string UserDeactivated = "user.deactivated";
+    public const string RoleChanged = "role.changed";
+    public const string DepartmentCreated = "department.created";
+    public const string DepartmentChanged = "department.changed";
+    public const string TeamCreated = "team.created";
+    public const string TeamChanged = "team.changed";
+    public const string TeamMemberAdded = "team.member_added";
+    public const string TeamMemberRemoved = "team.member_removed";
+    public const string CategoryCreated = "category.created";
+    public const string CategoryChanged = "category.changed";
+    public const string SettingsChanged = "settings.changed";
     public const string SlaPolicyCreated = "sla_policy.created";
     public const string SlaPolicyChanged = "sla_policy.changed";
     public const string SlaPolicyDeleted = "sla_policy.deleted";
@@ -37,7 +55,12 @@ public static class AuditActions
     public static IReadOnlyList<string> All { get; } =
     [
         .. TicketEvent.Types,
-        UserRegistered, UserRenamed, PasswordChanged, SignedOutEverywhere,
+        UserRegistered, UserRenamed, PasswordChanged, SignedOutEverywhere, UserChanged, UserDeactivated,
+        RoleChanged,
+        DepartmentCreated, DepartmentChanged,
+        TeamCreated, TeamChanged, TeamMemberAdded, TeamMemberRemoved,
+        CategoryCreated, CategoryChanged,
+        SettingsChanged,
         SlaPolicyCreated, SlaPolicyChanged, SlaPolicyDeleted,
         BusinessHoursCreated, BusinessHoursChanged, BusinessHoursDeleted,
         WorkflowRuleCreated, WorkflowRuleChanged, WorkflowRuleDeleted,

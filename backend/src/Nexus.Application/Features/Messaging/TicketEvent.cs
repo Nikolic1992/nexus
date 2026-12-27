@@ -10,7 +10,11 @@ namespace Nexus.Application.Features.Messaging;
 /// Only for people who work in the ticket's department. A requester must never learn of such an event, not
 /// even that there was one.
 /// </param>
-public sealed record TicketEvent(Guid TicketId, Guid HistoryId, Guid? ActorId, bool IsInternal)
+/// <param name="IsPast">
+/// Set by the update to version 0.8 on everything that was still waiting then. Such events reach the audit
+/// log, but nobody is notified about them.
+/// </param>
+public sealed record TicketEvent(Guid TicketId, Guid HistoryId, Guid? ActorId, bool IsInternal, bool IsPast = false)
 {
     private const string Prefix = "ticket.";
 

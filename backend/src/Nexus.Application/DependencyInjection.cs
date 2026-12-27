@@ -1,12 +1,15 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using Nexus.Application.Features.Administration;
 using Nexus.Application.Features.Audit;
 using Nexus.Application.Features.Auth;
 using Nexus.Application.Features.Automation;
 using Nexus.Application.Features.Dashboard;
 using Nexus.Application.Features.Directory;
 using Nexus.Application.Features.Messaging;
+using Nexus.Application.Features.Notifications;
 using Nexus.Application.Features.Operations;
+using Nexus.Application.Features.Reports;
 using Nexus.Application.Features.SavedViews;
 using Nexus.Application.Features.Sla;
 using Nexus.Application.Features.Tickets;
@@ -34,6 +37,9 @@ public static class DependencyInjection
         services.AddScoped<SavedViewHandler>();
         services.AddSla();
         services.AddOperations();
+        services.AddAdministration();
+        services.AddNotifications();
+        services.AddReports();
 
         return services;
     }
@@ -56,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<DeleteTicketHandler>();
         services.AddScoped<ListCommentsHandler>();
         services.AddScoped<AddCommentHandler>();
+        services.AddScoped<SearchColleaguesHandler>();
         services.AddScoped<ListHistoryHandler>();
         services.AddScoped<WatchTicketHandler>();
         services.AddScoped<RelatedTicketHandler>();
@@ -70,6 +77,7 @@ public static class DependencyInjection
         services.AddScoped<ListTagsHandler>();
         services.AddScoped<ListAssigneesHandler>();
         services.AddScoped<SearchRequestersHandler>();
+        services.AddScoped<ListCustomersHandler>();
     }
 
     private static void AddDashboard(this IServiceCollection services)
@@ -103,5 +111,32 @@ public static class DependencyInjection
         services.AddScoped<OutboxDispatcher>();
         // Whoever has to hear about events is added here.
         services.AddScoped<IOutboxConsumer, TicketAuditConsumer>();
+        services.AddScoped<IOutboxConsumer, TicketNotifier>();
+    }
+
+    private static void AddAdministration(this IServiceCollection services)
+    {
+        services.AddScoped<AccessGuard>();
+        services.AddScoped<TicketRelease>();
+        services.AddScoped<UserHandler>();
+        services.AddScoped<RoleHandler>();
+        services.AddScoped<DepartmentHandler>();
+        services.AddScoped<TeamHandler>();
+        services.AddScoped<CategoryHandler>();
+        services.AddScoped<SettingsHandler>();
+    }
+
+    private static void AddNotifications(this IServiceCollection services)
+    {
+        services.AddScoped<NotificationHandler>();
+        // Another way to reach people is added here.
+        services.AddScoped<INotificationChannel, InAppChannel>();
+    }
+
+    private static void AddReports(this IServiceCollection services)
+    {
+        services.AddScoped<ServiceReportHandler>();
+        services.AddScoped<AgentReportHandler>();
+        services.AddScoped<TrendReportHandler>();
     }
 }

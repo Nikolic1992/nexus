@@ -1,6 +1,9 @@
 import { z } from 'zod';
+import type { ManagedListQuery } from '@/components/managed/use-managed-list';
+import { pageOf } from '@/features/tickets/schemas/ticket.schemas';
 import { apiRequest } from '@/lib/api';
 import {
+  customerSchema,
   departmentItemsSchema,
   departmentsSchema,
   personSchema,
@@ -10,6 +13,10 @@ import {
 export interface AssigneeScope {
   departmentId?: string;
   teamId?: string;
+}
+
+export interface CustomerListQuery extends ManagedListQuery {
+  search?: string;
 }
 
 export function fetchDepartments(signal: AbortSignal) {
@@ -38,4 +45,8 @@ export function fetchAssignees({ departmentId, teamId }: AssigneeScope, signal: 
 
 export function fetchRequesters(search: string, signal: AbortSignal) {
   return apiRequest('/requesters', { schema: z.array(requesterSchema), query: { search }, signal });
+}
+
+export function fetchCustomers(query: CustomerListQuery, signal: AbortSignal) {
+  return apiRequest('/customers', { schema: pageOf(customerSchema), query: { ...query }, signal });
 }

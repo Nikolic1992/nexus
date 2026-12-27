@@ -172,6 +172,17 @@ public sealed class TicketsController : ControllerBase
         Guid id, [FromQuery] ActivityQuery query, [FromServices] ListCommentsHandler handler, CancellationToken cancellationToken) =>
         handler.HandleAsync(User.GetUserId(), id, query, cancellationToken);
 
+    /// <summary>Finds people who can read internal notes on this ticket, to mention them in one.</summary>
+    [HttpGet("{id:guid}/colleagues")]
+    [HasPermission(Permissions.TicketsRead)]
+    [RejectUnknownQuery]
+    [ProducesResponseType<IReadOnlyList<PersonReference>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<IReadOnlyList<PersonReference>> SearchColleagues(
+        Guid id, [FromQuery] ColleagueSearch query, [FromServices] SearchColleaguesHandler handler, CancellationToken cancellationToken) =>
+        handler.HandleAsync(User.GetUserId(), id, query, cancellationToken);
+
     /// <summary>Adds a public reply or an internal note.</summary>
     /// <remarks>Send the same Idempotency-Key when repeating a request, and the message is added once.</remarks>
     [HttpPost("{id:guid}/comments")]

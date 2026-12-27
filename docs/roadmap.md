@@ -12,7 +12,8 @@
 | 5 ✅ | Shared table, bulk actions, saved views, CSV | Export equals the filtered list, streams, and escapes formulas |
 | 6 ✅ | SLA and workflow engine | Tests cover weekends, holidays, daylight saving changes and pauses; two instances never do anything twice |
 | 7 ✅ | Outbox dispatcher, audit log, clean-up, caching, query tuning | Targets [measured](performance.md) on 100,000 tickets; tests cover crashes, broken messages, two instances and a cache outage |
-| 8 | Notifications and administration | A retried event never notifies twice |
+| 8 ✅ | Notifications, administration of people, roles, departments, teams and categories, reports | A retried event never notifies twice; nobody can give more access than they hold, tested for every role; a changed role applies with the next request |
+| 8b | Knowledge Base | To be specified first |
 | 9 | Security, accessibility and performance review; CI | Checklist closed |
 
 **One change to the original order.** The spec puts concurrency, idempotency, audit and outbox in Phase 7. Each affects the ticket table and every ticket command, so adding them later would mean rewriting Phase 3. They are built with the first ticket command instead. Phase 7 added the dispatcher, the audit log, measurement and tuning.
@@ -21,7 +22,7 @@
 
 | Conflict | Resolution |
 | --- | --- |
-| The sidebar lists a Knowledge Base, but no entity, endpoint or phase covers it | Left out until it is specified. **Needs a product decision before Phase 8** |
+| The sidebar lists a Knowledge Base, but no entity, endpoint or phase covers it | A phase of its own, 8b. **Needs a specification first** |
 | `Role` and `UserRole` entities, but ASP.NET Core Identity already has them | Use Identity's tables |
 | The suggested tree has `Repositories/`, but the principles warn against generic ones | No repositories ([ADR 0001](adr/0001-modular-monolith.md)) |
 | `prefetchQuery` and `ensureQueryData` are required, but both are now deprecated | `queryClient.query()` with the same `queryOptions()` factories |
@@ -32,24 +33,26 @@
 | Agents see the tickets of their departments, but nothing links a user to a department | Team membership does ([ADR 0007](adr/0007-department-membership.md)) |
 | History entries need an actor, but rules and escalations have none | The actor is empty and shown as NEXUS ([ADR 0009](adr/0009-sla-tracking-and-automation.md)) |
 | Reminders, warnings and breaches are listed as notifications in the SLA section | Phase 6 writes the events, Phase 8 delivers them |
+| The permission list has no "change the permissions of a role" | `settings.manage`, which only SuperAdmin has at first ([ADR 0011](adr/0011-administration.md)) |
+| The spec's sidebar calls them "Customers / Requesters" | One page, Requesters: everybody who asked the viewer's departments for something |
 | "Creating notifications" is listed as an idempotent request | Notifications come only from events, so a unique index on event and user does the job |
 
 ## Known limits of authentication
 
 | Limit | Why | When it changes |
 | --- | --- | --- |
-| Email addresses are not verified, and a forgotten password cannot be reset | Both need email delivery, which the first version leaves out | When email is added |
+| Email addresses are not verified, and a forgotten password cannot be reset, not even by an administrator | Both need email delivery, which the first version leaves out ([ADR 0011](adr/0011-administration.md)) | When email is added |
 | Anyone who can reach the site can register as a Requester | The spec asks for registration | Put the site behind the company network, or add an allowed-domain setting |
 | Someone can keep an account locked by repeatedly failing to sign in | Accepted price of a lockout that also stops distributed guessing | If it is abused |
 | Rate limits are counted per API instance | A shared counter would make sign-in depend on Redis | If more than a few instances run |
-| No screen for assigning roles | User administration is Phase 8. Until then `--seed` creates accounts for each role | Phase 8 |
+| Administrators cannot create accounts, change names or email addresses, or end the sessions of somebody without deactivating them | People register themselves, and nobody asked for the rest. Deactivating and activating again ends all sessions, but also gives the open tickets of that person back | When it is asked for |
+| A request that read somebody's access just before it changed can keep the old one in the cache for up to a minute | Redis is optional, so a change cannot wait for it | Not planned |
 
 ## Known limits of tickets
 
 | Limit | Why | When it changes |
 | --- | --- | --- |
 | Search covers number, subject and description, not comments. It matches word beginnings and knows no word forms | Finding a ticket through an internal note would reveal the note. Word forms depend on the language of each ticket | When someone needs it |
-| No screen for teams, members and categories | Administration is Phase 8. `--seed` creates teams and categories for departments that have none | Phase 8 |
 | An attachment or comment cannot be edited or removed | Not in the requirements. Deleting the ticket hides both | When it is asked for |
 | Two simultaneous uploads can exceed 50 files by one or two | The limit guards against abuse, so it is not worth a lock | Not planned |
 | Files are not scanned for viruses | Needs a scanning service | Phase 9 decides |
@@ -64,14 +67,13 @@
 | An export always has the same columns | It holds what the list can show, whichever columns are visible | When someone needs it |
 | The arrangement of columns stays in one browser | A phone and a wide screen need different columns | Not planned |
 | Saved views cannot be shared | The spec asks for views per user. The address of a list can be sent instead | When it is asked for |
-| The search in the top bar finds tickets only | There are no other lists yet | Phase 8 |
+| The search in the top bar finds tickets only | People, teams and departments have searches or short lists of their own | When someone needs it |
 
 ## Known limits of SLA and workflow rules
 
 | Limit | Why | When it changes |
 | --- | --- | --- |
-| Nobody is told about a deadline or an escalation. It shows in lists, on the ticket and on the dashboard | The events are in the outbox, and notifications deliver them | Phase 8 |
-| An open page does not notice by itself that a rule has changed its ticket. Saving then gives the usual explained conflict | Pages update live with the notifications | Phase 8 |
+| An open page does not notice by itself that somebody or a rule has changed its ticket. Saving then gives the usual explained conflict | That needs a push channel ([ADR 0010](adr/0010-notifications.md)) | When people often work on the same ticket |
 | A rule or breach is noticed up to 5 seconds late | The jobs poll. `Automation:IntervalSeconds` sets the pause | Not planned |
 | All business hours are in the time zone of the organisation | One organisation, one zone | When a department works in another |
 | Holidays are entered one by one for each set of hours | Calendars differ by country and company | An import, when someone needs it |
@@ -82,7 +84,6 @@
 
 | Limit | Why | When it changes |
 | --- | --- | --- |
-| The audit log and failed work have an API and no screens | They belong with the rest of the administration | Phase 8 |
 | The audit log has no entries for administrative actions before Phase 7, nor for the example tickets of `--seed` | Nothing recorded the former. The latter never happened. Events of other tickets have waited in the outbox since Phase 3 and are delivered after the update | Not planned |
 | Whoever owns the database could switch off the protection of the audit log | A database cannot protect itself from its owner | When a copy outside is required |
 | A message that ended the whole process each time would be tried without limit | The attempt is counted after a failure, and a dead process counts nothing. Nothing can cause it today | When a consumer runs foreign code |
@@ -90,15 +91,28 @@
 | Rate limits are counted per instance | A shared counter would make every request depend on Redis | If more than a few instances run |
 | Recent activity on the dashboard slows down as the history grows: a quarter of a second with 845,000 entries | An index for it made the same query far slower for people who see few tickets ([measurements](performance.md#what-was-tried-and-left-out)) | When it approaches half a second |
 
-## Known limits of the dashboard
+## Known limits of notifications and administration
+
+| Limit | Why | When it changes |
+| --- | --- | --- |
+| Notifications appear in NEXUS only | There is no email service. The channel is separate, so that one can be added | When email is added |
+| A notification can take a little over a minute to show | The browser asks once a minute ([ADR 0010](adr/0010-notifications.md)) | With a push channel |
+| Changing a policy or the time zone notifies for every deadline it finds missed | Each is a real miss, and staying silent would hide it | When it disturbs someone |
+| While instances of Phase 7 and 8 run together, events that the old one delivers notify nobody | The old one does not know about notifications | After the update |
+| A ticket can be reopened in a department that is no longer active. An administrator has to move it | Refusing to reopen it would send the requester away | Not planned |
+| Departments, teams and categories cannot be merged, and a team or category cannot move to another department | Their tickets, rules and reports hang on them | When it is asked for |
+| The five roles are fixed, and each person has one | What a role sees is part of every query | When someone needs others |
+
+## Known limits of the dashboard and reports
 
 | Limit | Why | When it changes |
 | --- | --- | --- |
 | The time to resolve is a mean, which one very old ticket can distort | EF Core cannot translate a median. The table shows how many tickets each average rests on | When the mean misleads someone |
 | It is calendar time, not working time | SLA compliance measures working time. The mean answers how long requesters waited | When someone needs both |
 | Figures can be up to two minutes old | One minute in the server's cache and one in the browser | Not planned |
+| Reports cannot be exported | Not asked for. The ticket list behind each number can be | When it is asked for |
 | Single hours are not links | The ticket list filters by day | When someone needs it |
-| Moving a ticket moves its past figures to the new department | Reports describe tickets as they are now | Phase 8 reports, if history is needed |
+| Moving a ticket moves its past figures to the new department | Reports describe tickets as they are now, too | When history is needed |
 
 ## Versions held back on purpose
 

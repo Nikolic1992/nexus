@@ -19,6 +19,9 @@ public sealed class Team : Entity, IAuditable
     /// <summary>Teams are deactivated rather than deleted because tickets keep referring to them.</summary>
     public bool IsActive { get; private set; }
 
+    /// <summary>Concurrency token, sent back by clients.</summary>
+    public int Version { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -26,9 +29,20 @@ public sealed class Team : Entity, IAuditable
     public static Team Create(Guid departmentId, string name) => new()
     {
         DepartmentId = departmentId,
-        Name = Guard.Text(name, NameMaxLength, "team.invalid_name", "Team name"),
+        Name = NameText(name),
         IsActive = true,
+        Version = 1,
     };
+
+    /// <summary>A team stays in its department. Moving it would show its members the tickets of another one.</summary>
+    public void Change(string name, bool isActive)
+    {
+        Name = NameText(name);
+        IsActive = isActive;
+        Version++;
+    }
+
+    private static string NameText(string value) => Guard.Text(value, NameMaxLength, "team.invalid_name", "Team name");
 }
 
 public sealed class TeamMember

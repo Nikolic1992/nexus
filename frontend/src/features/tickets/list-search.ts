@@ -1,5 +1,6 @@
 import { parseISO } from 'date-fns';
 import { pageSizes } from '@/components/data-table/page-sizes';
+import { isIdentifier } from '@/lib/identifier';
 import {
   criteriaSchema,
   type SavedCriteria,
@@ -52,6 +53,8 @@ export type ListSearch = Readonly<Record<ListFilter, readonly string[]>> & {
 } & {
   view: View;
   search: string;
+  /** The identifier of one person. An empty string means everybody. */
+  requester: string;
   overdue: boolean;
   dueSoon: boolean;
   sort: string;
@@ -78,6 +81,7 @@ export function readListSearch(params: URLSearchParams): ListSearch {
     return isDay(text) ? text : '';
   };
   const sort = params.get('sort') ?? '';
+  const requester = params.get('requester') ?? '';
 
   return {
     view: views.find((view) => view === params.get('view')) ?? 'all',
@@ -94,6 +98,7 @@ export function readListSearch(params: URLSearchParams): ListSearch {
     createdTo: day('createdTo'),
     resolvedFrom: day('resolvedFrom'),
     resolvedTo: day('resolvedTo'),
+    requester: isIdentifier(requester) ? requester : '',
     overdue: params.get('overdue') === 'true',
     dueSoon: params.get('dueSoon') === 'true',
     sort: sortFields.includes(sort.replace(/^-/, '')) ? sort : DEFAULT_SORT,
@@ -116,6 +121,7 @@ export function writeListSearch(search: ListSearch): URLSearchParams {
   for (const filter of dateFilters) {
     if (search[filter]) params.set(filter, search[filter]);
   }
+  if (search.requester) params.set('requester', search.requester);
   if (search.overdue) params.set('overdue', 'true');
   if (search.dueSoon) params.set('dueSoon', 'true');
   if (search.sort !== DEFAULT_SORT) params.set('sort', search.sort);
@@ -128,6 +134,7 @@ export function writeListSearch(search: ListSearch): URLSearchParams {
 export function hasFilters(search: ListSearch): boolean {
   return (
     search.search !== '' ||
+    search.requester !== '' ||
     search.overdue ||
     search.dueSoon ||
     listFilters.some((filter) => search[filter].length > 0) ||
@@ -166,7 +173,7 @@ export function toCriteria({ view, ...search }: ListSearch) {
     tag: search.tag,
     sla: search.sla,
     assignee: view === 'mine' ? ['me'] : view === 'unassigned' ? ['none'] : search.assignee,
-    requester: view === 'requested' ? 'me' : undefined,
+    requester: view === 'requested' ? 'me' : search.requester || undefined,
     watching: view === 'watching' ? true : undefined,
     overdue: search.overdue ? true : undefined,
     dueSoon: search.dueSoon ? true : undefined,
@@ -206,6 +213,7 @@ export function fromSavedView(filter: SavedCriteria, sort: string | null): ListS
     tag: filter.tag,
     sla: filter.sla,
     assignee: view === 'mine' || view === 'unassigned' ? [] : filter.assignee,
+    requester: isIdentifier(filter.requester ?? '') ? (filter.requester ?? '') : '',
     overdue: filter.overdue,
     dueSoon: filter.dueSoon,
     createdFrom: filter.createdFrom ?? '',

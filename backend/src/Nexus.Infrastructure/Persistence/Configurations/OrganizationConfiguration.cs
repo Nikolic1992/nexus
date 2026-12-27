@@ -12,6 +12,7 @@ internal sealed class OrganizationConfiguration : IEntityTypeConfiguration<Organ
         builder.Property(o => o.Name).HasMaxLength(Organization.NameMaxLength);
         builder.Property(o => o.Slug).HasMaxLength(Organization.SlugMaxLength);
         builder.Property(o => o.TimeZoneId).HasMaxLength(Organization.TimeZoneIdMaxLength);
+        builder.Property(o => o.Version).IsConcurrencyToken();
 
         builder.HasIndex(o => o.Slug).IsUnique();
     }

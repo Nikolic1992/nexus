@@ -14,5 +14,6 @@ export const ticketKeys = {
   detail: (id: string) => [...ticketKeys.details(), id] as const,
   ticket: (id: string) => [...ticketKeys.detail(id), 'ticket'] as const,
   comments: (id: string) => [...ticketKeys.detail(id), 'comments'] as const,
+  colleagues: (id: string, search: string) => [...ticketKeys.detail(id), 'colleagues', search] as const,
   history: (id: string) => [...ticketKeys.detail(id), 'history'] as const,
 };

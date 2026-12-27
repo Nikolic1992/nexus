@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { personSchema } from '@/features/directory/schemas/directory.schemas';
 import { apiDownload, apiRequest } from '@/lib/api';
 import type { TicketCriteria, TicketListQuery } from '../list-search';
 import {
@@ -65,6 +66,8 @@ export interface SavedViewBody {
 export interface CommentBody {
   body: string;
   isInternal: boolean;
+  /** Colleagues whom an internal note addresses. */
+  mentions?: string[];
 }
 
 export function fetchTickets(query: Partial<TicketListQuery>, signal: AbortSignal) {
@@ -137,6 +140,15 @@ export function deleteSavedView(id: string) {
 
 export function deleteTicket(id: string, version: number) {
   return apiRequest(`/tickets/${id}`, { method: 'DELETE', schema: noContent, query: { version } });
+}
+
+/** Who can be mentioned in an internal note of this ticket. */
+export function fetchColleagues(id: string, search: string, signal: AbortSignal) {
+  return apiRequest(`/tickets/${id}/colleagues`, {
+    schema: z.array(personSchema),
+    query: { search: search || undefined },
+    signal,
+  });
 }
 
 export function postComment(id: string, body: CommentBody, idempotencyKey: string) {

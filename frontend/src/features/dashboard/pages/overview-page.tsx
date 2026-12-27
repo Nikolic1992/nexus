@@ -14,7 +14,7 @@ import { PeriodFilter } from '../components/period-filter';
 import { TicketPanel } from '../components/ticket-panel';
 import { CreatedResolvedPanel, ResolutionTimePanel } from '../components/trend-panels';
 import { WorkloadPanel } from '../components/workload-panel';
-import { DEFAULT_PERIOD, type Period, periodTitle, readPeriod, writePeriod } from '../period';
+import { DEFAULT_PERIOD, type Period, periodTitle, placeOf, readPeriod, writePeriod } from '../period';
 import { dashboardQueries } from '../queries/dashboard.options';
 
 export function OverviewPage() {
@@ -169,9 +169,4 @@ function CurrentWork({ isStaff }: { isStaff: boolean }) {
       </div>
     </section>
   );
-}
-
-/** "Europe/Belgrade" becomes "Belgrade". */
-function placeOf(timeZone: string): string {
-  return timeZone.split('/').at(-1)?.replaceAll('_', ' ') ?? timeZone;
 }

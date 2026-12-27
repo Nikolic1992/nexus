@@ -13,4 +13,10 @@ public interface IUserAccessReader
 
     /// <summary>Skips the cached copy and replaces it.</summary>
     Task<UserAccess?> GetFreshAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// For many people at once, after a change is saved. Each is read again with their next request. If Redis
+    /// cannot be reached at that moment, the old state applies for a minute at most.
+    /// </summary>
+    Task ForgetAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 }

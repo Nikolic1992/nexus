@@ -1,6 +1,6 @@
 # Database design
 
-PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema. All tables exist except those for notifications, which are the target design.
+PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema.
 
 ## Conventions
 
@@ -9,7 +9,8 @@ PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the p
 - Enums are stored as text with a check constraint, which keeps the data readable and safe from reordering.
 - Tenant-owned root tables carry `organization_id`, and their unique indexes start with it. Multi-tenancy then needs a query filter and row-level security, not a data migration.
 - Foreign keys use `RESTRICT` by default. `CASCADE` is reserved for rows that mean nothing without their parent, such as ticket tags and watchers.
-- Tickets are soft-deleted, because audit records refer to them. Departments, teams and users are deactivated. Nothing else is soft-deleted.
+- Tickets are soft-deleted, because audit records refer to them. Departments, teams, categories and users are deactivated. Nothing else is soft-deleted.
+- What administrators edit has a `version`, compared and raised by each change: users, roles, organisations, departments, teams, categories, policies, business hours and rules.
 
 ## Core model
 
@@ -90,7 +91,11 @@ erDiagram
   WORKFLOW_RULE ||--o{ WORKFLOW_EXECUTION : ran
   TICKET ||--o{ WORKFLOW_EXECUTION : on
   USER ||--o{ NOTIFICATION : receives
-  USER ||--o{ USER_NOTIFICATION_PREFERENCE : sets
+  TICKET_HISTORY ||--o{ NOTIFICATION : causes
+  TICKET ||--o{ NOTIFICATION : "is about"
+  USER ||--o{ NOTIFICATION_PREFERENCE : sets
+  TICKET_HISTORY ||--o{ TICKET_MENTION : names
+  USER ||--o{ TICKET_MENTION : "is named in"
   USER ||--o{ SAVED_VIEW : saves
   USER ||--o{ IDEMPOTENCY_RECORD : scopes
 
@@ -137,6 +142,26 @@ erDiagram
     timestamptz failed_at
     text last_error "the kind, never the message"
   }
+  NOTIFICATION {
+    uuid id PK
+    uuid event_id UK "with user_id, the history entry"
+    uuid user_id FK
+    uuid ticket_id FK
+    text kind
+    boolean is_internal
+    timestamptz created_at
+    timestamptz read_at
+  }
+  NOTIFICATION_PREFERENCE {
+    uuid user_id PK
+    text channel PK "InApp"
+    text kind PK
+    boolean is_enabled
+  }
+  TICKET_MENTION {
+    uuid event_id PK
+    uuid user_id PK
+  }
   IDEMPOTENCY_RECORD {
     uuid user_id PK
     text key PK
@@ -175,7 +200,9 @@ erDiagram
 - **Business hours.** Times of day without a zone. They are read in the time zone of the organisation.
 - **SLA tracking.** `due_at` is computed once and recomputed on pause, resume or policy change. The background job then needs only an indexed comparison. The row is not part of the ticket's version ([ADR 0009](adr/0009-sla-tracking-and-automation.md)).
 - **Automation event.** A queue. A row is deleted in the transaction that does its work, so a row that is still there is either waiting or was given up.
-- **Outbox message.** Also a queue, but delivered rows stay for a week. Then the clean-up removes them, together with old runs of rules, expired idempotency records and ended sessions ([ADR 0006](adr/0006-outbox-and-idempotency.md#clean-up)).
+- **Outbox message.** Also a queue, but delivered rows stay for a week. Then the clean-up removes them, together with old notifications and runs of rules, expired idempotency records and ended sessions ([ADR 0006](adr/0006-outbox-and-idempotency.md#clean-up)).
+- **Notification.** Holds no text. Subject and names are read from the ticket each time, through the visibility filter ([ADR 0010](adr/0010-notifications.md)). Without a preference, a kind is on.
+- **Ticket mention.** Who was named in an internal note. It hangs on the history entry of the note, which is what the outbox announces.
 - **Audit log.** A trigger refuses to change or delete rows. A test database has to be dropped, not emptied.
 
 ## Indexes for tickets
@@ -193,6 +220,10 @@ erDiagram
 | `sla_tracking (warn_at)` where neither completed, breached nor warned | Approaching deadlines |
 | `automation_events (next_attempt_at)` where not failed | Polling for rules and escalations |
 | `outbox_messages (next_attempt_at)` where not processed or failed | Outbox polling |
+| `notifications (event_id, user_id)`, unique | Nobody is told twice |
+| `notifications (user_id, created_at DESC)` | The notification centre |
+| `notifications (user_id, created_at DESC)` where not read | The unread number, asked for every minute |
+| `notifications (created_at)` | Clean-up |
 | `audit_log (organization_id, occurred_at DESC)` | The audit log, newest first, also for a period |
 | `audit_log (entity_id, occurred_at DESC)` | What happened to one thing |
 | `audit_log (actor_id, occurred_at DESC)` | What one person did |

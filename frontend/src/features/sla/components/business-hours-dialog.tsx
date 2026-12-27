@@ -12,10 +12,10 @@ import {
   toBusinessHoursForm,
 } from '../schemas/sla-form.schemas';
 import type { BusinessHours } from '../schemas/sla.schemas';
-import { useVersionedSave } from '../use-versioned-save';
-import { ConflictNotice } from './conflict-notice';
-import { EditorFooter } from './editor-footer';
-import { GroupError } from './group-error';
+import { useVersionedSave } from '@/components/managed/use-versioned-save';
+import { ConflictNotice } from '@/components/managed/conflict-notice';
+import { EditorFooter } from '@/components/managed/editor-footer';
+import { GroupError } from '@/components/managed/group-error';
 import { WeekEditor } from './week-editor';
 
 interface BusinessHoursDialogProps {

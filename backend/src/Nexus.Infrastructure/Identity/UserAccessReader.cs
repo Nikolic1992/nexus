@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Nexus.Application.Interfaces;
 using Nexus.Infrastructure.Persistence;
 
@@ -12,7 +13,8 @@ namespace Nexus.Infrastructure.Identity;
 /// Read on every authenticated request, so it is cached. Only Redis holds it: a copy in each instance's
 /// memory could not be withdrawn from the others when a role changes.
 /// </summary>
-internal sealed class UserAccessReader(HybridCache cache, IServiceScopeFactory scopeFactory) : IUserAccessReader
+internal sealed partial class UserAccessReader(
+    HybridCache cache, IServiceScopeFactory scopeFactory, ILogger<UserAccessReader> logger) : IUserAccessReader
 {
     private static readonly HybridCacheEntryOptions CacheOptions = new()
     {
@@ -29,6 +31,19 @@ internal sealed class UserAccessReader(HybridCache cache, IServiceScopeFactory s
         var access = await LoadAsync(userId, cancellationToken);
         await cache.SetAsync(Key(userId), access, CacheOptions, cancellationToken: cancellationToken);
         return access;
+    }
+
+    public async Task ForgetAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await cache.RemoveAsync(userIds.Select(Key), cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The change is saved by now, so it must not look as if it had failed.
+            LogNotForgotten(logger, exception, userIds.Count);
+        }
     }
 
     private static string Key(Guid userId) => $"perm:{userId}";
@@ -68,4 +83,7 @@ internal sealed class UserAccessReader(HybridCache cache, IServiceScopeFactory s
     /// <summary>Identity treats the stamp as a secret, and tokens can be read by their holder.</summary>
     private static string HashStamp(string? securityStamp) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(securityStamp ?? "")).AsSpan(0, 16));
+
+    [LoggerMessage(LogLevel.Warning, "The cached access of {Count} people could not be withdrawn. It may be out of date for a minute")]
+    private static partial void LogNotForgotten(ILogger logger, Exception exception, int count);
 }

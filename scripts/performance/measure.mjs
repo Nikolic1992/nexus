@@ -113,6 +113,35 @@ if (filter.startsWith('read')) {
       await run(who, 'dashboard, performance, a year', (i) => `/dashboard/performance?${period(364)(i)}`);
     }
     await run(who, 'dashboard, activity', '/dashboard/activity');
+    await run(who, 'notifications, unread count', '/notifications/unread-count');
+    await run(who, 'notifications, list', '/notifications?pageSize=10');
+    await run(who, 'notifications, unread', '/notifications?unread=true');
+    if (who !== 'requester') {
+      await run(who, 'requesters', '/customers');
+      await run(who, 'requesters, by open tickets', '/customers?sort=-openTickets');
+      await run(who, 'requesters, search', '/customers?search=person%201');
+      await run(who, 'departments', '/departments/overview');
+      await run(who, 'teams', '/teams/overview');
+      await run(who, 'colleagues for a mention', (i) => `/tickets/${id(i)}/colleagues?search=per`);
+    }
+    if (who === 'admin' || who === 'manager') {
+      for (const groupBy of ['Department', 'Team', 'Category']) {
+        await run(who, `reports, by ${groupBy.toLowerCase()}, a year`, (i) => `/reports/service?${period(364)(i)}&groupBy=${groupBy}`);
+      }
+      await run(who, 'reports, agents, a year', (i) => `/reports/agents?${period(364)(i)}`);
+      await run(who, 'reports, trends, a year', (i) => `/reports/trends?${period(364)(i)}`);
+    }
+    if (who === 'admin') {
+      await run(who, 'users', '/users');
+      await run(who, 'users, last page', '/users?page=200');
+      await run(who, 'users, search', '/users?search=visitor%2012');
+      await run(who, 'users, agents by date', '/users?role=Agent&sort=-createdAt');
+      const { data: users } = await send(who, 'GET', '/users?role=Agent&pageSize=100');
+      await run(who, 'users, consequences', (i) => `/users/${users.items[i % users.items.length].id}/impact`);
+      await run(who, 'categories', '/categories/overview');
+      await run(who, 'roles', '/roles');
+      await run(who, 'audit log', '/admin/audit-log');
+    }
   }
 }
 

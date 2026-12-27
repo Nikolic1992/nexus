@@ -4,11 +4,11 @@ import { dataTableColumns } from '@/components/data-table/features';
 import { Timestamp } from '@/components/timestamp';
 import { BusinessHoursDialog } from '../components/business-hours-dialog';
 import { HolidaysDialog } from '../components/holidays-dialog';
-import { ManagedPage } from '../components/managed-page';
-import { CellButton, RowButton } from '../components/row-button';
+import { ManagedPage } from '@/components/managed/managed-page';
+import { CellButton, RowButton } from '@/components/managed/row-button';
 import { slaQueries } from '../queries/sla.options';
 import type { BusinessHours } from '../schemas/sla.schemas';
-import { useManagedList } from '../use-managed-list';
+import { useManagedList } from '@/components/managed/use-managed-list';
 import { describeWeek } from '../working-time';
 
 const helper = dataTableColumns<BusinessHours>();
@@ -115,9 +115,11 @@ export function BusinessHoursPage() {
     <ManagedPage
       title="Business hours"
       description={`Working time in which SLA targets are measured${zone ? `, in the time zone ${zone}` : ''}.`}
-      createLabel="New hours"
-      onCreate={() => {
-        setTask({ kind: 'edit', hours: undefined });
+      creation={{
+        label: 'New hours',
+        onCreate: () => {
+          setTask({ kind: 'edit', hours: undefined });
+        },
       }}
       tableId="business-hours"
       columns={columns}

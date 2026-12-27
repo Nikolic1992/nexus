@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
 using Nexus.Application.Features.Sla;
@@ -15,9 +16,17 @@ public sealed record ActivityQuery : IPagedQuery
     public int PageSize { get; init; } = 50;
 }
 
-internal sealed class ActivityQueryValidator : FluentValidation.AbstractValidator<ActivityQuery>
+internal sealed class ActivityQueryValidator : AbstractValidator<ActivityQuery>
 {
     public ActivityQueryValidator() => this.Paged();
+}
+
+/// <param name="Search">A part of the name or email address. The first ten by name when omitted.</param>
+public sealed record ColleagueSearch(string? Search = null);
+
+internal sealed class ColleagueSearchValidator : AbstractValidator<ColleagueSearch>
+{
+    public ColleagueSearchValidator() => RuleFor(r => r.Search).PersonSearch();
 }
 
 public sealed class ListCommentsHandler(IApplicationDbContext db, TicketViewerReader viewers)
@@ -81,8 +90,11 @@ public sealed class AddCommentHandler(
 
                 var comment = TicketComment.Create(ticketId, userId, request.Body, request.IsInternal, now);
                 db.TicketComments.Add(comment);
-                db.TicketHistory.Add(TicketHistoryEntry.Create(
-                    ticketId, userId, TicketAction.CommentAdded, now, isInternal: request.IsInternal));
+                var entry = TicketHistoryEntry.Create(
+                    ticketId, userId, TicketAction.CommentAdded, now, isInternal: request.IsInternal);
+                db.TicketHistory.Add(entry);
+                db.TicketMentions.AddRange(
+                    (await ResolveMentionsAsync(viewer, target, request, ct)).Select(id => TicketMention.Create(entry, id)));
                 await db.SaveChangesAsync(ct);
 
                 var author = await db.Users.Where(u => u.Id == userId).Select(u => u.DisplayName).SingleAsync(ct);
@@ -90,6 +102,53 @@ public sealed class AddCommentHandler(
                     comment.Id, new PersonReference(userId, author), comment.Body, comment.IsInternal, comment.CreatedAt);
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Refuses a name that the note would not reach. Leaving it out silently would let the writer believe that
+    /// the colleague had been told.
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> ResolveMentionsAsync(
+        TicketViewer viewer, TicketTarget target, AddCommentRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Mentions is not { Count: > 0 } mentions)
+        {
+            return [];
+        }
+
+        var ids = mentions.Distinct().ToArray();
+        var reached = await db.StaffOf(viewer.OrganizationId, target.DepartmentId)
+            .CountAsync(u => ids.Contains(u.Id), cancellationToken);
+
+        return reached == ids.Length
+            ? ids
+            : throw new RequestValidationException("mentions", "Somebody you mention cannot read internal notes on this ticket.");
+    }
+}
+
+/// <summary>The people who can read internal notes of a ticket, for naming them in one.</summary>
+public sealed class SearchColleaguesHandler(IApplicationDbContext db, TicketViewerReader viewers)
+{
+    private const int MaxResults = 10;
+
+    public async Task<IReadOnlyList<PersonReference>> HandleAsync(
+        Guid userId, Guid ticketId, ColleagueSearch request, CancellationToken cancellationToken)
+    {
+        var viewer = await viewers.GetAsync(userId, cancellationToken);
+        var target = await db.FindTargetAsync(viewer, ticketId, cancellationToken);
+
+        if (!viewer.WorksIn(target.DepartmentId))
+        {
+            throw new AccessDeniedException("Only the department that handles this ticket can write internal notes.");
+        }
+
+        return await db.StaffOf(viewer.OrganizationId, target.DepartmentId)
+            .Where(u => u.Id != userId)
+            .Matching(request.Search)
+            .OrderBy(u => u.DisplayName).ThenBy(u => u.Id)
+            .Take(MaxResults)
+            .Select(u => new PersonReference(u.Id, u.DisplayName))
+            .ToListAsync(cancellationToken);
     }
 }
 

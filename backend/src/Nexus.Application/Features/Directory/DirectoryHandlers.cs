@@ -108,14 +108,9 @@ public sealed class SearchRequestersHandler(IApplicationDbContext db, TicketView
     {
         var viewer = await viewers.GetAsync(userId, cancellationToken);
 
-        // Compared in upper case because the stored, normalised address is. EF Core escapes wildcards.
-        var text = request.Search!.Trim().ToUpperInvariant();
-
         return await db.Users
             .Where(u => u.OrganizationId == viewer.OrganizationId && u.IsActive)
-#pragma warning disable CA1304, CA1311, CA1862 // Translated to SQL, where the culture has no meaning.
-            .Where(u => u.DisplayName.ToUpper().Contains(text) || u.NormalizedEmail!.Contains(text))
-#pragma warning restore CA1304, CA1311, CA1862
+            .Matching(request.Search)
             .OrderBy(u => u.DisplayName).ThenBy(u => u.Id)
             .Take(MaxResults)
             .Select(u => new RequesterReference(u.Id, u.DisplayName, u.Email!))

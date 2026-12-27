@@ -22,7 +22,7 @@ public enum BucketSize
 }
 
 /// <summary>Which days to report on. Ranges end today, by the organisation's calendar.</summary>
-public sealed record DashboardQuery
+public record DashboardQuery
 {
     /// <summary>The default is Last30Days.</summary>
     public DashboardRange? Range { get; init; }

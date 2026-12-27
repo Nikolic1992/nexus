@@ -1,4 +1,4 @@
-import type { ManagedListQuery } from '../api/sla.api';
+import type { ManagedListQuery } from '@/components/managed/use-managed-list';
 
 type Collection = 'policies' | 'business-hours' | 'rules';
 

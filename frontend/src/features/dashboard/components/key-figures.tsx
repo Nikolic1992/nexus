@@ -10,6 +10,7 @@ import { unfinishedStatuses } from '@/features/tickets/schemas/ticket.schemas';
 import { formatDuration } from '@/lib/format';
 import { type Period, periodTitle, previousTitle } from '../period';
 import { dashboardQueries } from '../queries/dashboard.options';
+import { complianceOf } from '../sla-share';
 import type { DashboardSummary } from '../schemas/dashboard.schemas';
 
 /** Two kinds of number that are easily confused: what happened during the period, and what is open now. */
@@ -173,13 +174,6 @@ function compare(
   if (current === null) return `${show(previous)} ${before}`;
   if (current === previous) return `The same ${before}`;
   return `${current > previous ? 'Up' : 'Down'} from ${show(previous)} ${before}`;
-}
-
-type SlaCount = NonNullable<DashboardSummary['slaCompliance']>['current'];
-
-/** Rounded down, so that only a period without any miss is called 100%. */
-function complianceOf({ met, missed }: SlaCount): string {
-  return met + missed === 0 ? '–' : `${Math.floor((100 * met) / (met + missed))}%`;
 }
 
 function complianceNote(

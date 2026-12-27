@@ -22,6 +22,7 @@ public sealed partial class CleanupJob(
         var now = timeProvider.GetUtcNow();
         var delivered = now.AddDays(-options.Value.DeliveredMessageDays);
         var ran = now.AddDays(-options.Value.RuleRunDays);
+        var told = now.AddDays(-options.Value.NotificationDays);
 
         // Messages that were given up stay until somebody has dealt with them.
         var hasMore = await DeleteAsync(
@@ -40,6 +41,15 @@ public sealed partial class CleanupJob(
                 SELECT old.ctid FROM nexus.workflow_executions old WHERE old.occurred_at < {ran}
                     AND EXISTS (SELECT 1 FROM nexus.workflow_executions newer
                         WHERE newer.rule_id = old.rule_id AND newer.occurred_at > old.occurred_at)
+                LIMIT {BatchSize} FOR UPDATE SKIP LOCKED))
+            """,
+            cancellationToken);
+
+        hasMore |= await DeleteAsync(
+            "notifications",
+            $"""
+            DELETE FROM nexus.notifications WHERE ctid = ANY (ARRAY(
+                SELECT ctid FROM nexus.notifications WHERE created_at < {told}
                 LIMIT {BatchSize} FOR UPDATE SKIP LOCKED))
             """,
             cancellationToken);

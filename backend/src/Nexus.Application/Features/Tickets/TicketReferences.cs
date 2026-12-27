@@ -3,6 +3,7 @@ using Nexus.Application.Common;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
+using Nexus.Domain.Exceptions;
 
 namespace Nexus.Application.Features.Tickets;
 
@@ -10,7 +11,8 @@ namespace Nexus.Application.Features.Tickets;
 /// Checks that the department, team, assignee, category and tags in a request exist and fit together, and
 /// reports a mismatch next to the field that caused it.
 /// </summary>
-public sealed class TicketReferences(IApplicationDbContext db, ITicketSql sql, TimeProvider timeProvider)
+public sealed class TicketReferences(
+    IApplicationDbContext db, ITicketSql sql, IAdministrationSql locks, TimeProvider timeProvider)
 {
     /// <summary>
     /// The people who can be given work: active, allowed to update tickets, and a member of the team, or of
@@ -30,9 +32,15 @@ public sealed class TicketReferences(IApplicationDbContext db, ITicketSql sql, T
                 && db.RolePermissions.Any(rp => rp.RoleId == ur.RoleId && rp.Permission == Permissions.TicketsUpdate)));
     }
 
+    /// <summary>
+    /// Everything that is chosen stays usable until the transaction ends, so a ticket cannot arrive at a team
+    /// or person that an administrator is deactivating at this moment.
+    /// </summary>
     public async Task<(TicketPlacement Placement, PlacementNames Names)> ResolvePlacementAsync(
         Guid organizationId, Guid departmentId, Guid? teamId, Guid? assigneeId, CancellationToken cancellationToken)
     {
+        await locks.HoldPlacementAsync(departmentId, teamId, assigneeId, cancellationToken);
+
         var department = await db.Departments
             .Where(d => d.Id == departmentId && d.OrganizationId == organizationId && d.IsActive)
             .Select(d => d.Name)
@@ -63,6 +71,54 @@ public sealed class TicketReferences(IApplicationDbContext db, ITicketSql sql, T
         }
 
         return (new TicketPlacement(departmentId, teamId, assigneeId), new PlacementNames(department, team, assignee, null));
+    }
+
+    /// <summary>For a placement that was resolved in an earlier transaction, such as for a bulk change.</summary>
+    public async Task EnsureStillUsableAsync(Guid organizationId, TicketPlacement placement, CancellationToken cancellationToken)
+    {
+        var (departmentId, teamId, assigneeId) = placement;
+        await locks.HoldPlacementAsync(departmentId, teamId, assigneeId, cancellationToken);
+        var people = AssignableUsers(organizationId, [departmentId], teamId);
+
+        if (!await db.Departments.AnyAsync(
+            d => d.Id == departmentId
+                && d.IsActive
+                && (teamId == null || db.Teams.Any(t => t.Id == teamId && t.IsActive))
+                && (assigneeId == null || people.Any(u => u.Id == assigneeId)),
+            cancellationToken))
+        {
+            throw new DomainException(
+                "ticket.placement_gone", "This department, team or person can no longer be given tickets.");
+        }
+    }
+
+    /// <summary>
+    /// A ticket that is opened again may belong to somebody who has left since. It then goes back to the team
+    /// instead of waiting for a person who will not come.
+    /// </summary>
+    public async Task ReleaseFromGoneAssigneeAsync(
+        Ticket ticket, Guid actorId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (ticket.AssigneeId is not { } assigneeId)
+        {
+            return;
+        }
+
+        await locks.HoldPlacementAsync(ticket.DepartmentId, ticket.TeamId, assigneeId, cancellationToken);
+
+        if (!await AssignableUsers(ticket.OrganizationId, [ticket.DepartmentId], ticket.TeamId)
+            .AnyAsync(u => u.Id == assigneeId, cancellationToken))
+        {
+            await UnassignAsync(ticket, actorId, now, cancellationToken);
+        }
+    }
+
+    /// <summary>The team keeps the ticket.</summary>
+    public async Task UnassignAsync(Ticket ticket, Guid actorId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var names = await CurrentNamesAsync(ticket, cancellationToken);
+        ticket.Place(
+            new TicketPlacement(ticket.DepartmentId, ticket.TeamId, null), names, names with { Assignee = null }, actorId, now);
     }
 
     /// <summary>

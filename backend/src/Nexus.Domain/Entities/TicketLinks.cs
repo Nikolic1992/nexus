@@ -17,6 +17,22 @@ public sealed class TicketWatcher
 }
 
 /// <summary>
+/// A colleague named in an internal note. Kept apart from the text, where a name is only a name: two people
+/// can have the same one, and it can change.
+/// </summary>
+public sealed class TicketMention
+{
+    private TicketMention() { }
+
+    /// <summary>The entry in the history that announces the note.</summary>
+    public Guid EventId { get; private set; }
+
+    public Guid UserId { get; private set; }
+
+    public static TicketMention Create(TicketHistoryEntry note, Guid userId) => new() { EventId = note.Id, UserId = userId };
+}
+
+/// <summary>
 /// A link without a direction. The smaller identifier always comes first, so a pair has exactly one row
 /// however it was entered.
 /// </summary>

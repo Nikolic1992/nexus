@@ -68,10 +68,23 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 | **6, live** | `GET /workflow-rules/{id}/executions` | `sla.manage` |
 | **7, live** | `GET /admin/audit-log` | `audit.read`, and a role that sees the whole organisation |
 | **7, live** | `GET /admin/failed-work`, `POST /admin/failed-work/retry` | `operations.manage` |
-| 8 | `/notifications`, `/notifications/preferences` | Signed in |
-| 8 | `/users`, `/admin/roles`, `/admin/settings` | `users.manage`, `settings.manage` |
-| 8 | Writes on `/departments` and `/teams` | `departments.manage` |
-| 8 | `GET /reports/…` | `reports.read` |
+| **8, live** | `GET /notifications`, `/notifications/unread-count` | Signed in, own |
+| **8, live** | `POST /notifications/{id}/read`, `/notifications/read-all` | Signed in, own |
+| **8, live** | `GET`, `PUT /notifications/preferences` | Signed in, own |
+| **8, live** | `GET /tickets/{id}/colleagues?search=` | `tickets.read`, and working in the department |
+| **8, live** | `GET /customers` | `tickets.update`, own departments |
+| **8, live** | `GET /departments/overview`, `/departments/{id}`; `GET /teams/overview`, `/teams/{id}`, `/teams/{id}/members` | `tickets.update`, own departments |
+| **8, live** | `POST /departments`, `PUT /departments/{id}`; the same for `/teams` | `departments.manage` |
+| **8, live** | `PUT`, `DELETE /teams/{id}/members/{userId}` | `departments.manage` |
+| **8, live** | `GET /categories/overview`, `/categories/{id}`; `POST /categories`, `PUT /categories/{id}` | `departments.manage` |
+| **8, live** | `GET /users`, `GET`, `PUT /users/{id}` | `users.manage` |
+| **8, live** | `GET …/{id}/impact` for users, departments, teams, team members and categories | As for changing them |
+| **8, live** | `GET /roles` | `users.manage` |
+| **8, live** | `PUT /roles/{name}` | `settings.manage` |
+| **8, live** | `GET`, `PUT /admin/settings` | `settings.manage` |
+| **8, live** | `GET /reports/service`, `/reports/agents`, `/reports/trends` | `reports.read`, scoped |
+
+`users.manage`, `departments.manage` and `settings.manage` also need a role that sees the whole organisation.
 
 ### Authentication
 
@@ -121,14 +134,14 @@ A permission alone is not enough to work on a ticket: the caller must also work 
 
 | Topic | Rule |
 | --- | --- |
-| List filters | `status`, `priority`, `departmentId`, `teamId`, `categoryId`, `tag`, `assignee` and `sla` (`Breached`, `AtRisk`, `OnTrack`, `Paused`) can be repeated. `requester`, `watching=true`, `overdue=true`, `dueSoon=true` (the next seven days) and the days below cannot. `assignee` accepts `me` and `none`, `teamId` accepts `none`, `requester` accepts `me` |
+| List filters | `status`, `priority`, `departmentId`, `teamId`, `categoryId`, `tag`, `assignee` and `sla` (`Breached`, `AtRisk`, `OnTrack`, `Paused`) can be repeated. `requester`, `watching=true`, `overdue=true`, `dueSoon=true` (the next seven days) and the days below cannot. `assignee` accepts `me` and `none`, `teamId` accepts `none`, `requester` accepts `me` or an identifier |
 | Days | `createdFrom`, `createdTo`, `resolvedFrom` and `resolvedTo` take days such as `2027-01-31`, first and last included, in the organisation's time zone |
 | Sort fields | `number`, `subject`, `status`, `priority`, `department`, `requester`, `assignee`, `dueAt`, `slaDueAt`, `createdAt`, `updatedAt` |
 | `search` | Every word must begin a word of the subject or description. A ticket number such as `NEX-000128` finds that ticket, and puts it first unless `sort` says otherwise |
 | Create | `requesterId`, `teamId`, `assigneeId`, `dueAt` and `tags` return 400 unless the caller works in the department. `departments[].worksHere` says where that is |
 | Assign | Also transfers between teams and departments. Send the complete placement: a missing team or assignee is cleared. A new department clears the category. The answer is 204 when the caller can no longer see the ticket |
 | Closed tickets | Read-only until reopened: 422 `ticket.closed` |
-| Comments | `isInternal: true` writes a note that only people working in the department can read. Comments do not change `version`, and notes do not change `updatedAt`, which a requester could notice |
+| Comments | `isInternal: true` writes a note that only people working in the department can read. Comments do not change `version`, and notes do not change `updatedAt`, which a requester could notice. A note can name up to 20 colleagues in `mentions`, by identifier. One who cannot read notes on this ticket gives 400. `GET /tickets/{id}/colleagues` finds those who can |
 | History | Entries about notes, their files, related tickets, deadlines, rules and escalations are left out for people who may not see them. `actor` is null for what NEXUS did by itself |
 | `sla` | In a list, the target to look at first. In a ticket, both targets. Null for people who do not work in the ticket's department, whom the filter and the sort order tell nothing either |
 | Attachments | `multipart/form-data` with `file`, and either `commentId` for a file on your own message or `isInternal=true` for an internal one. Limits and formats are in [ADR 0008](adr/0008-attachment-storage.md) |
@@ -142,6 +155,7 @@ A permission alone is not enough to work on a ticket: the caller must also work 
 | `ticket.invalid_transition` | 422 | The lifecycle does not allow this status next |
 | `ticket.closed` | 422 | Reopen the ticket first |
 | `ticket.related_to_itself` | 422 | A ticket cannot be linked to itself |
+| `ticket.placement_gone` | 422 | The department, team or person was deactivated at this moment |
 | `bulk.too_many_tickets` | 422 | More than 500 tickets match the filter. Nothing was changed |
 
 ### SLA and workflow rules
@@ -222,9 +236,62 @@ The file is written while it is read. If that fails, the connection breaks witho
 
 `POST /admin/failed-work/retry` with `{ "ids": […] }`, 1 to 100 of them, gives each its eight attempts back and answers `{ "retried": 2 }`. Work that somebody else has already had tried again is not counted.
 
+### Notifications
+
+`GET /notifications` lists the caller's own, newest first. It takes `page`, `pageSize` and `unread=true`. Notifications about a ticket that the caller can no longer see are left out here and in every number ([ADR 0010](adr/0010-notifications.md)).
+
+```json
+{
+  "id": "0197…", "kind": "PriorityChanged",
+  "ticket": { "id": "0197…", "number": "NEX-000128", "subject": "Laptop will not start" },
+  "actor": { "id": "0197…", "displayName": "Ana Marković" },
+  "changes": [{ "field": "priority", "from": "Medium", "to": "High" }],
+  "isRead": false, "createdAt": "2027-01-30T09:00:00Z"
+}
+```
+
+- `kind` is `Assigned`, `PriorityChanged`, `Commented`, `Mentioned`, `SlaApproaching`, `SlaBreached` or `Resolved`. `actor` is null for what NEXUS did by itself.
+- `GET /notifications/unread-count` answers `{ "count": 99, "isMore": true }`. It stops counting at 99.
+- `POST /notifications/read-all` takes `{ "through": "…" }`, the `createdAt` of the newest one shown. Later ones stay unread.
+- `PUT /notifications/preferences` takes `{ "disabled": ["Commented"] }`. Everything else is on. Requesters are offered only the kinds that can reach them.
+
+### Administration
+
+[ADR 0011](adr/0011-administration.md) says who may change whom, and what happens to tickets and rules.
+
+| Topic | Rule |
+| --- | --- |
+| Lists | `page`, `pageSize` and `sort`. `/users` also takes `search`, `isActive` and `role`, which can be repeated; `/teams/overview` and `/categories/overview` take `departmentId` and `isActive`, `/departments/overview` takes `isActive`, `/customers` takes `search` |
+| Changes | `PUT` replaces everything and needs `version` |
+| Person | `{ "role", "isActive", "version" }`. `mayChange` in the answer says whether the caller could |
+| Role | `{ "permissions": […], "version" }`. `allowed` is what the role can be given at all, `mayGrant` and `mayChange` what this caller may do with it |
+| Department | `key` is set once, when it is created. Teams and categories stay in their department |
+| Members | `PUT` and `DELETE` can be repeated without harm and take no version |
+| `impact` | How many open tickets, people, rules, escalations and saved views a deactivation concerns, and `blocker`, the reason why it would be refused now |
+| Settings | `{ "timeZone": "Europe/Belgrade", "version": 3 }`. A new time zone recalculates open deadlines |
+
+| `code` | Status | Meaning |
+| --- | --- | --- |
+| `auth.forbidden` | 403 | Also: the person or role has access that the caller lacks, or it is the caller's own |
+| `user.last_super_admin` | 422 | Nobody else could restore access |
+| `role.fixed` | 422 | SuperAdmin always has every permission |
+| `department.in_use`, `team.in_use` | 422 | Open tickets are in the way, or it is the last active one |
+| `team.inactive` | 422 | Activate the team before adding people |
+| `team.not_staff` | 422 | A requester or a deactivated person cannot join a team |
+
+### Reports
+
+All three take the `range`, `from` and `to` of the dashboard. [What the reports count](dashboard-metrics.md#reports) defines the numbers.
+
+| Report | Holds |
+| --- | --- |
+| `/reports/service` | A row for each `groupBy` (`Department`, `Team` or `Category`), and `totals` of all rows. Sort by `name`, `created`, `resolved`, `averageResolution`, `firstResponse`, `resolution` or `open` |
+| `/reports/agents` | A row for each agent. Sort by `name`, `resolved`, `averageResolution` or `open` |
+| `/reports/trends` | Points as in the dashboard, with `backlog` and `sla` |
+
 ### Dashboard
 
-`summary`, `trends`, `breakdowns` and `performance` report on a period. `workload` and `activity` describe the present and take no parameters. [What the dashboard counts](dashboard-metrics.md) defines every number.
+`summary`, `trends`, `breakdowns` and `performance` report on a period. `workload` and `activity` describe the present and take no parameters. [What the dashboard and the reports count](dashboard-metrics.md) defines every number.
 
 | Parameter | Rule |
 | --- | --- |

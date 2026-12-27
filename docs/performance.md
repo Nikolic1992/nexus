@@ -1,6 +1,6 @@
 # Performance
 
-Measured on 27 December 2026 with 100,000 tickets, before and after the work of Phase 7.
+Measured on 27 December 2026 with 100,000 tickets, before and after the work of Phase 7. [Notifications, administration and reports](#notifications-administration-and-reports) followed with Phase 8.
 
 **Both time targets are met** for one request at a time: every list, search and ticket stays under 200 ms at the 95th percentile, and every dashboard report under 500 ms without a cache. Before, sorting by SLA deadline, the SLA filter and the dashboard summary missed them.
 
@@ -43,6 +43,33 @@ Bold values missed their target. Differences of a few milliseconds between two r
 The targets are for one request at a time and do not hold here. One of nine requests is the dashboard's recent activity, the slowest of all by itself.
 
 Some medians are far below their 95th percentile. Every affected query reads much of a table, which PostgreSQL divides among several processes. Starting those on Windows is the likely reason, but that is not proven. Just-in-time compilation, the usual suspect, is not available on this server.
+
+## Notifications, administration and reports
+
+Added with Phase 8 and measured in the same way, 30 to 60 requests for each role that may ask. The database additionally held 5,000 people without tickets and 81,500 notifications. The older requests were measured again and stayed within their targets.
+
+| Request | Target (p95) | Median / p95 |
+| --- | --: | --: |
+| Number of unread notifications | 200 | 4 / 5 |
+| Notifications, also with 5,000 that are no longer visible | 200 | 8 / 9 |
+| Requesters, latest request first | 200 | 77 / 170 |
+| Requesters, by open tickets | 200 | 72 / 175 |
+| Requesters, search | 200 | 72 / 176 |
+| Users | 200 | 6 / 7 |
+| Users, search | 200 | 9 / 10 |
+| Consequences of deactivating somebody | 200 | 4 / 5 |
+| Departments; teams | 200 | 4 / 5 |
+| Categories | 200 | 17 / 18 |
+| Roles | 200 | 6 / 8 |
+| Colleagues to mention | 200 | 14 / 16 |
+| Audit log | 200 | 58 / 143 |
+| Report of a year by department | 500 | 175 / 311 |
+| Report of a year by team | 500 | 204 / 321 |
+| Report of a year by category | 500 | 186 / 328 |
+| Report of a year, agents | 500 | 60 / 63 |
+| Report of a year, trends | 500 | 209 / 296 |
+
+The list of requesters is close to its target, because it counts the tickets of everybody each time. Its search first took 6 seconds: PostgreSQL expected one person to match and counted all tickets again for each of a hundred. The people are now looked up first, in a statement of their own.
 
 ## What changed
 
@@ -98,7 +125,7 @@ An index on `ticket_history (occurred_at DESC, id DESC)` brought the recent acti
 | Times | From sending the request to the end of the answer, on the same machine. That includes HTTP, so the server's own time is a little lower |
 | Dashboard | Every request asks for other days, so none is answered from the cache |
 
-The data imitates two years of a company with 440 people:
+The data imitates two years of a company with 440 people. For Phase 8 the generator adds 5,000 accounts that never asked for anything and 90 days of notifications:
 
 | Rows | Number | Rows | Number |
 | --- | --: | --- | --: |
@@ -107,6 +134,7 @@ The data imitates two years of a company with 440 people:
 | History entries | 845,575 | Tags on tickets | 78,007 |
 | Audit log (after only) | 845,575 | Sessions | 44,000 |
 | Comments and notes | 370,911 | Outbox messages | 26,980 |
+| Notifications (Phase 8) | 81,500 | People (Phase 8) | 5,453 |
 
 A hosted database with a network in between will be slower, and one with more memory for PostgreSQL faster. The measurements say how the queries grow, not what a particular server will do.
 

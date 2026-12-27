@@ -1,13 +1,23 @@
 import {
   ActivityIcon,
+  BuildingIcon,
   CalendarClockIcon,
+  ChartColumnIcon,
+  ContactIcon,
   GaugeIcon,
   InboxIcon,
   LayoutDashboardIcon,
   LayersIcon,
   type LucideIcon,
+  RotateCwIcon,
+  ScrollTextIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
   SwatchBookIcon,
+  TagIcon,
   TicketIcon,
+  UserRoundCogIcon,
+  UsersRoundIcon,
   WorkflowIcon,
 } from 'lucide-react';
 
@@ -30,17 +40,28 @@ const forStaff: NavigationItem[] = [
   { label: 'My work', to: '/tickets?view=mine', icon: InboxIcon },
   { label: 'All tickets', to: '/tickets', icon: TicketIcon },
   { label: 'Queues', to: '/queues', icon: LayersIcon },
+  { label: 'Requesters', to: '/customers', icon: ContactIcon },
+  { label: 'Teams', to: '/teams', icon: UsersRoundIcon },
+  { label: 'Departments', to: '/departments', icon: BuildingIcon },
 ];
 
 const forRequesters: NavigationItem[] = [overview, { label: 'My tickets', to: '/tickets', icon: TicketIcon }];
 
-const forSlaManagers: NavigationItem[] = [
-  { label: 'SLA policies', to: '/admin/sla-policies', icon: GaugeIcon },
-  { label: 'Business hours', to: '/admin/business-hours', icon: CalendarClockIcon },
-  { label: 'Workflow rules', to: '/admin/workflow-rules', icon: WorkflowIcon },
-];
+const reports: NavigationItem = { label: 'Reports', to: '/reports', icon: ChartColumnIcon };
 
-const systemStatus: NavigationItem = { label: 'System status', to: '/system/status', icon: ActivityIcon };
+/** With the permission that each page needs. The status of the system is for everybody. */
+const administration: (NavigationItem & { permission?: string })[] = [
+  { label: 'Users', to: '/admin/users', icon: UserRoundCogIcon, permission: 'users.manage' },
+  { label: 'Roles', to: '/admin/roles', icon: ShieldCheckIcon, permission: 'users.manage' },
+  { label: 'Categories', to: '/admin/categories', icon: TagIcon, permission: 'departments.manage' },
+  { label: 'SLA policies', to: '/admin/sla-policies', icon: GaugeIcon, permission: 'sla.manage' },
+  { label: 'Business hours', to: '/admin/business-hours', icon: CalendarClockIcon, permission: 'sla.manage' },
+  { label: 'Workflow rules', to: '/admin/workflow-rules', icon: WorkflowIcon, permission: 'sla.manage' },
+  { label: 'Settings', to: '/admin/settings', icon: SettingsIcon, permission: 'settings.manage' },
+  { label: 'Audit log', to: '/admin/audit-log', icon: ScrollTextIcon, permission: 'audit.read' },
+  { label: 'Failed work', to: '/admin/failed-work', icon: RotateCwIcon, permission: 'operations.manage' },
+  { label: 'System status', to: '/system/status', icon: ActivityIcon },
+];
 
 const development: NavigationSection[] = [
   ...(import.meta.env.DEV
@@ -56,10 +77,16 @@ const development: NavigationSection[] = [
 /** Each destination is added together with its page, so the sidebar never offers a dead end. */
 export function navigationFor(permissions: readonly string[]): NavigationSection[] {
   return [
-    { label: 'Support', items: permissions.includes('tickets.update') ? forStaff : forRequesters },
+    {
+      label: 'Support',
+      items: [
+        ...(permissions.includes('tickets.update') ? forStaff : forRequesters),
+        ...(permissions.includes('reports.read') ? [reports] : []),
+      ],
+    },
     {
       label: 'Administration',
-      items: [...(permissions.includes('sla.manage') ? forSlaManagers : []), systemStatus],
+      items: administration.filter(({ permission }) => !permission || permissions.includes(permission)),
     },
     ...development,
   ];

@@ -1,15 +1,15 @@
-# What the dashboard counts
+# What the dashboard and the reports count
 
-Every number on the Overview page has one definition, written here. All of them are aggregated in PostgreSQL from the same filter as the ticket list, so a number and the list it opens cannot disagree about which tickets count.
+Every number on the Overview and Reports pages has one definition, written here. All of them are aggregated in PostgreSQL from the same filter as the ticket list, so a number and the list it opens cannot disagree about which tickets count.
 
 ## Whose tickets
 
 | Report | Covers |
 | --- | --- |
 | Key figures, trends, breakdowns, recent activity | Every ticket the viewer may see: those of their departments, and those they asked for |
-| Team workload, agent performance, everything about the SLA | Only departments where the viewer works. A manager in IT who asks Finance for something does not see how busy Finance is |
+| Team workload, agent performance, everything about the SLA, all of the Reports page | Only departments where the viewer works. A manager in IT who asks Finance for something does not see how busy Finance is |
 
-Agent performance also requires `reports.read`, which Managers and Administrators have. Deleted tickets count nowhere. Activity leaves out internal notes for people who may not read them.
+Agent performance and the Reports page also require `reports.read`, which Managers and Administrators have at first. Deleted tickets count nowhere. Activity leaves out internal notes for people who may not read them.
 
 ## Which days
 
@@ -53,6 +53,22 @@ These do not depend on the chosen period.
 | Next SLA deadlines | Targets whose clock is running, by deadline |
 
 **Overdue and SLA breached are independent.** The due date is a promise that a person made for one ticket. An SLA deadline comes from the policy of its department. A ticket can be past either, both or none, and one never changes the other.
+
+## Reports
+
+The numbers mean the same as above, and tests compare them with separate SQL. The Reports page adds three things.
+
+| Report | Definition |
+| --- | --- |
+| Service, by department, team or category | Created, Resolved, Average time to resolve, SLA compliance for both targets, and Open. A ticket counts where it is **now**, not where it was. Tickets without a team or a category have a row of their own |
+| Totals | Of all rows, not only of the page shown. The average is that of the tickets, not of the rows |
+| Agents | The table of the dashboard with everybody in it, not only the first ten. An agent appears with a resolution in the period or an open ticket now |
+| Backlog | Unfinished tickets at the end of each step: opened by then, and not resolved by then. It uses the resolution that stands today, so a ticket that was resolved and reopened counts as unfinished all along |
+| SLA over time | Targets of both kinds, on the day they were met or missed |
+
+Overview and Reports can differ for somebody who also asks other departments for something: Overview counts those tickets, Reports only the work of the viewer's own departments.
+
+Deactivated departments, teams, categories and people stay in the reports of the time they worked.
 
 ## How fresh
 

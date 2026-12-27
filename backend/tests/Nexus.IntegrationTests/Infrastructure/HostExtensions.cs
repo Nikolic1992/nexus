@@ -21,7 +21,10 @@ internal static class HostExtensions
         return await action(scope.ServiceProvider.GetRequiredService<NexusDbContext>());
     }
 
-    /// <summary>Stands in for the user administration that arrives in Phase 8.</summary>
+    /// <summary>
+    /// Changes the row and nothing else, for tests that need a certain role or want to see what happens without
+    /// the rest of what the user administration does.
+    /// </summary>
     public static async Task SetRoleAsync(this WebApplicationFactory<Program> host, Guid userId, string role)
     {
         await using var scope = host.Services.CreateAsyncScope();

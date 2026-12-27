@@ -3,15 +3,15 @@ import { useState } from 'react';
 import { dataTableColumns } from '@/components/data-table/features';
 import { StatusBadge } from '@/components/status-badge';
 import { Timestamp } from '@/components/timestamp';
-import { ManagedPage } from '../components/managed-page';
-import { ProblemNote } from '../components/problem-note';
-import { CellButton, RowButton } from '../components/row-button';
+import { ManagedPage } from '@/components/managed/managed-page';
+import { ProblemNote } from '@/components/managed/problem-note';
+import { CellButton, RowButton } from '@/components/managed/row-button';
 import { RuleDialog } from '../components/rule-dialog';
 import { RuleRunsDialog } from '../components/rule-runs-dialog';
 import { actionsOf, conditionsOf, outcomeLabels } from '../labels';
 import { slaQueries } from '../queries/sla.options';
 import type { WorkflowRule } from '../schemas/sla.schemas';
-import { useManagedList } from '../use-managed-list';
+import { useManagedList } from '@/components/managed/use-managed-list';
 
 const helper = dataTableColumns<WorkflowRule>();
 
@@ -134,9 +134,11 @@ export function WorkflowRulesPage() {
     <ManagedPage
       title="Workflow rules"
       description="What NEXUS does by itself when somebody opens a ticket or changes one."
-      createLabel="New rule"
-      onCreate={() => {
-        setTask({ kind: 'edit', rule: undefined });
+      creation={{
+        label: 'New rule',
+        onCreate: () => {
+          setTask({ kind: 'edit', rule: undefined });
+        },
       }}
       tableId="workflow-rules"
       columns={columns}

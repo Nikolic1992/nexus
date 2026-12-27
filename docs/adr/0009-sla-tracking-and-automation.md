@@ -24,7 +24,7 @@ NEXUS measures how fast tickets are answered and resolved, escalates what is lat
 
 **The system is an author without a user.** `ticket_history.actor_id` is null for what NEXUS did by itself, and the interface writes "NEXUS". A pretend user would appear in lists of people, need a password and count in reports.
 
-**Changing a policy or its hours changes open tickets at once**, in one transaction. Ticket changes hold an advisory lock in shared mode, such a change holds it exclusively, so no ticket is measured by half of a policy. Locks are always taken in the order rules, tracking, ticket.
+**Changing a policy, its hours or the time zone changes open tickets at once**, in one transaction. Ticket changes hold an advisory lock in shared mode, such a change holds it exclusively, so no ticket is measured by half of a policy. Locks are always taken in the order rules, tracking, ticket.
 
 The recalculation writes all targets with a few statements for 5,000 rows each, not with one `UPDATE` for each target. With 60,000 open tickets it takes 2 to 3 seconds ([measurements](../performance.md#changing-a-policy)). Everybody who saves a ticket meanwhile waits for it, for up to 20 seconds. After that they get 503 `server.busy`, nothing is saved, and the same request can be repeated.
 
@@ -42,7 +42,7 @@ Targets are an internal agreement. A requester who should have a promise gets th
 - With `Automation:Enabled` off in every instance, events queue up and are dealt with when it is on again. Deadlines and lists keep working.
 - Somebody who resolves a ticket late, before the job has noticed, still leaves a breach on record. It is not escalated, because nothing is left to do.
 - Rows of `workflow_executions` are deleted after 90 days, except the latest of each rule ([ADR 0006](0006-outbox-and-idempotency.md#clean-up)).
-- The outbox receives an event for every entry in the history, those of automation included. Both queues share their code, but not their table: automation has to see the state before a change, and must not wait behind deliveries. Phase 8 can notify from the outbox.
+- The outbox receives an event for every entry in the history, those of automation included. Both queues share their code, but not their table: automation has to see the state before a change, and must not wait behind deliveries. Approaching and missed deadlines notify people from the outbox ([ADR 0010](0010-notifications.md)).
 
 ## Alternatives
 

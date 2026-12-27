@@ -21,6 +21,8 @@ public interface IApplicationDbContext
 
     DbSet<ApplicationUser> Users { get; }
 
+    DbSet<ApplicationRole> Roles { get; }
+
     DbSet<IdentityUserRole<Guid>> UserRoles { get; }
 
     DbSet<RolePermission> RolePermissions { get; }
@@ -56,6 +58,12 @@ public interface IApplicationDbContext
     DbSet<WorkflowExecution> WorkflowExecutions { get; }
 
     DbSet<AutomationEvent> AutomationEvents { get; }
+
+    DbSet<TicketMention> TicketMentions { get; }
+
+    DbSet<Notification> Notifications { get; }
+
+    DbSet<NotificationPreference> NotificationPreferences { get; }
 
     /// <summary>Only ever added to. The database refuses anything else.</summary>
     DbSet<AuditEntry> AuditLog { get; }

@@ -10,14 +10,15 @@ const count = z.number();
 const minutes = z.number().nullable();
 const referenceSchema = z.object({ id: z.string(), name: z.string() });
 
-const periodSchema = z.object({
+export const periodSchema = z.object({
   from: z.iso.date(),
   to: z.iso.date(),
   today: z.iso.date(),
   timeZone: z.string(),
 });
 
-const slaCountSchema = z.object({ met: count, missed: count });
+export const slaCountSchema = z.object({ met: count, missed: count });
+export const bucketSizes = z.enum(['Hour', 'Day', 'Week', 'Month']);
 
 export const summarySchema = z.object({
   period: periodSchema,
@@ -34,7 +35,7 @@ export const summarySchema = z.object({
 
 export const trendsSchema = z.object({
   period: periodSchema,
-  bucketSize: z.enum(['Hour', 'Day', 'Week', 'Month']),
+  bucketSize: bucketSizes,
   points: z.array(
     z.object({
       from: z.iso.date(),
@@ -83,6 +84,7 @@ export const activitySchema = z.array(
   }),
 );
 
+export type SlaCount = z.infer<typeof slaCountSchema>;
 export type DashboardSummary = z.infer<typeof summarySchema>;
 export type DashboardTrends = z.infer<typeof trendsSchema>;
 export type TrendPoint = DashboardTrends['points'][number];

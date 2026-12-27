@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query';
 import {
+  fetchColleagues,
   fetchComments,
   fetchHistory,
   fetchQueues,
@@ -75,6 +76,13 @@ export const ticketQueries = {
       initialPageParam: 1,
       getNextPageParam: nextPage,
       staleTime: JUST_LOADED,
+    }),
+  /** For mentions in internal notes. An empty search gives the first ones by name. */
+  colleagues: (id: string, search: string) =>
+    queryOptions({
+      queryKey: ticketKeys.colleagues(id, search),
+      queryFn: ({ signal }) => fetchColleagues(id, search, signal),
+      placeholderData: keepPreviousData,
     }),
   history: (id: string) =>
     infiniteQueryOptions({

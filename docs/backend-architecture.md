@@ -42,7 +42,7 @@ Application references EF Core on purpose, and there are no repositories and no 
 | Stale `version` | 409 | `concurrency.conflict` |
 | `IdempotencyException` | 409 or 422 | `idempotency.in_progress`, `idempotency.key_reused` |
 | A rate limit | 429, with `Retry-After` | `request.rate_limited` |
-| `BusyException`: a policy is being recalculated | 503, with `Retry-After` | `server.busy` |
+| `BusyException`: a policy is being recalculated, or another administrative change takes too long | 503, with `Retry-After` | `server.busy` |
 | Anything unexpected | 500, no details | `server.unexpected` |
 
 ## Security
@@ -74,7 +74,9 @@ sequenceDiagram
 2. *Resource scope.* One query filter, `VisibleTo(viewer)`, starts every read and write of a ticket and of anything that belongs to one. An invisible ticket returns 404, because a 403 would confirm that it exists. Working on a visible ticket also requires working in its department ([ADR 0007](adr/0007-department-membership.md)).
 3. *Row scope inside a ticket.* Internal notes, their files and history that would reveal them are removed in the same query filter, not in the interface.
 
-Permissions are not stored in the JWT. They are read per request through a short-lived cache, so removing a role takes effect within a minute rather than at token expiry.
+Permissions are not stored in the JWT. They are read per request through a short-lived cache, and every change to them removes the cached copy. A changed role therefore takes effect with the next request, on every instance.
+
+**Who may administer whom** is decided in one class, `AccessGuard`: see [Administration](#administration).
 
 **Other controls**
 
@@ -99,6 +101,9 @@ Permissions are not stored in the JWT. They are read per request through a short
 | A client retries a create | `Idempotency-Key` row inserted in the same transaction as the work | [0006](adr/0006-outbox-and-idempotency.md) |
 | A crash between save and notify | Transactional outbox: at-least-once delivery with idempotent consumers | [0006](adr/0006-outbox-and-idempotency.md) |
 | Two API instances run the same job | `FOR UPDATE SKIP LOCKED` when claiming; the work and the end of the claim are one transaction | [0006](adr/0006-outbox-and-idempotency.md), [0009](adr/0009-sla-tracking-and-automation.md) |
+| Two administrators remove each other | One advisory lock for all administrative changes. The caller's own access is read again after taking it | [0011](adr/0011-administration.md) |
+| A ticket goes to a team or person that is being deactivated | Shared row locks for the ticket's placement, exclusive ones for the deactivation | [0011](adr/0011-administration.md) |
+| An event is delivered twice | Unique index on event and person | [0010](adr/0010-notifications.md) |
 | A policy changes while tickets change | Advisory lock: shared for tickets, exclusive for policies and hours | [0009](adr/0009-sla-tracking-and-automation.md) |
 
 The ticket change, its history row and its outbox message always share one transaction. `Ticket` records its own history when a method changes it, and an interceptor adds one outbox message per new history entry.
@@ -145,6 +150,36 @@ Three workers run in every instance: `AutomationWorker` (above), `OutboxWorker` 
 
 **To add a consumer**, implement `IOutboxConsumer` and register it in `AddApplication`. Add rows through the context and do not save. Respect `IsInternal`, and expect `ActorId` to be null.
 
+## Notifications
+
+[ADR 0010](adr/0010-notifications.md) explains the decisions.
+
+| Part | Job |
+| --- | --- |
+| `TicketNotifier` | An `IOutboxConsumer`. Finds out whom an event concerns, who of them may see it, and who wants to hear about it |
+| `INotificationChannel`, `InAppChannel` | Bring it to people. A channel runs in the delivery's transaction, so one that leaves the database only notes there what it has to send |
+| `NotificationHandler` | List, unread count, reading and preferences. Every query goes through `VisibleTo(tickets, viewer)` |
+
+To notify about another event, add it to `Interesting` and to `FindAsync`. A new kind also needs a value in `NotificationKind`, a migration for the check constraint, and its wording in the frontend. Whom the event concerns is all that `FindAsync` decides. Visibility and preferences follow for every kind alike.
+
+## Administration
+
+[ADR 0011](adr/0011-administration.md) has the rules and the reasons. The code is in `Features/Administration`.
+
+| Part | Job |
+| --- | --- |
+| `AccessRules` | `Access.Covers`, and what each role can be given at all. Pure |
+| `AccessGuard` | Takes the lock, reads the caller's present access, and refuses what goes beyond it |
+| `TicketRelease` | Gives open tickets back to their team. The numbers in warnings come from the same conditions |
+| `IAdministrationSql` | The locks, and the search through saved views |
+
+**To add an administrative change:**
+
+1. Inside `ExecuteInTransactionAsync`, start with `guard.EnterAsync(userId, permission)`. Use its `OrganizationId` in every query.
+2. For anything about a person or a role, call `DemandAuthorityOver` and `DemandMayGrant`.
+3. Compare `version`, change, record it with `AuditTrail`, save.
+4. After the commit, call `ReferenceDataReader.ForgetAsync` for departments, teams and categories, `IUserAccessReader.GetFreshAsync` for one person, or `ForgetAsync` for many.
+
 ## Audit log
 
 What happens to tickets reaches `audit_log` through the outbox. Everything else is recorded by its handler with `AuditTrail.Record`, before saving and in the same transaction. To record a new action, add it to `AuditActions`, and compare the fields that matter with `AuditFields.Compare`. Never pass on whole entities: only fields that are written out can be kept free of secrets.
@@ -173,22 +208,23 @@ What happens to tickets reaches `audit_log` through the outbox. Everything else 
 
 | Data | Key | Lifetime | Invalidated by |
 | --- | --- | --- | --- |
-| Departments, teams, categories | `ref:{org}:…` | 10 min | `ReferenceDataReader.ForgetAsync`, after every write to them. The screens for that come in Phase 8 |
-| User roles, permissions and security stamp | `perm:{user}` | 60 s | Sign-in, password change. Changes of roles from Phase 8, with `IUserAccessReader.GetFreshAsync` |
-| Dashboard aggregates | `dash:{org}:{scope}:{report}:{from}-{to}` | 60 s, and 30 s in memory | Expiry only |
+| Departments, teams, categories | `ref:{org}:…` | 10 min | `ReferenceDataReader.ForgetAsync`, after every write to them |
+| User roles, permissions and security stamp | `perm:{user}` | 60 s | Sign-in, password change, and every change to the person (`IUserAccessReader.GetFreshAsync`) or to the permissions of their role (`ForgetAsync`) |
+| Dashboard and reports | `dash:{org}:{scope}:{report}:{from}-{to}` | 60 s, and 30 s in memory | Expiry only |
 
 Only the dashboard keeps anything in memory. An entry there would survive an invalidation by another instance.
 
-Tickets are never cached: they change constantly, and stale status misleads agents. The dashboard's recent activity and the queues are not cached either.
+Tickets are never cached: they change constantly, and stale status misleads agents. The dashboard's recent activity, the queues and notifications are not cached either.
 
 `{scope}` is `TicketViewer.Scope`. It is `all` for people who see the whole organisation, who can share one entry. For everyone else it holds the user, because people also see tickets they asked for, and a hash of their departments, so a change of team takes effect at once. Anything that decides what a viewer sees must be part of it.
 
-## Dashboard
+## Dashboard and reports
 
 - Every aggregate starts from `VisibleTo(viewer)`, or from `HandledBy(viewer)` where only departments count in which the viewer works. Conditions such as "overdue" live in `TicketConditions`, which the ticket list uses too.
 - `DashboardPeriod` turns a range into exact moments. `TimeZoneExtensions` in the domain handles midnight, skipped hours and repeated hours; the SLA calendar uses it too.
 - Trends are one query: `width_bucket` assigns each ticket to a point through an array of boundaries. That handles days of 23 and 25 hours without any date arithmetic in SQL.
-- [What the dashboard counts](dashboard-metrics.md) defines the numbers. `DashboardNumbersTests` compares all of them with separate SQL and with the ticket list, for seven people and five periods.
+- Reports are calculated as a whole, kept for a minute, and then sorted and paged on the server. They have one row for each department, team, category or agent, so they stay small. `ReadAgentsAsync` and `DecidedTargets` serve both the dashboard and the reports.
+- [What the dashboard and the reports count](dashboard-metrics.md) defines the numbers. `DashboardNumbersTests` compares all of them with separate SQL and with the ticket list, for seven people and five periods. `ReportNumbersTests` does the same for the reports.
 
 ## Observability
 

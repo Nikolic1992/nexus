@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { dataTableColumns } from '@/components/data-table/features';
 import { Timestamp } from '@/components/timestamp';
-import { ManagedPage } from '../components/managed-page';
+import { ManagedPage } from '@/components/managed/managed-page';
 import { PolicyDialog } from '../components/policy-dialog';
-import { ProblemNote } from '../components/problem-note';
-import { RowButton } from '../components/row-button';
+import { ProblemNote } from '@/components/managed/problem-note';
+import { RowButton } from '@/components/managed/row-button';
 import { rangeOf } from '../labels';
 import { slaQueries } from '../queries/sla.options';
 import type { SlaPolicy } from '../schemas/sla.schemas';
-import { useManagedList } from '../use-managed-list';
+import { useManagedList } from '@/components/managed/use-managed-list';
 
 const helper = dataTableColumns<SlaPolicy>();
 
@@ -100,9 +100,11 @@ export function SlaPoliciesPage() {
     <ManagedPage
       title="SLA policies"
       description="How quickly each department answers and resolves, and what happens when it is late."
-      createLabel="New policy"
-      onCreate={() => {
-        setEditing({ policy: undefined });
+      creation={{
+        label: 'New policy',
+        onCreate: () => {
+          setEditing({ policy: undefined });
+        },
       }}
       tableId="sla-policies"
       columns={columns}

@@ -33,4 +33,8 @@ public sealed class CleanupOptions
     /// <summary>What workflow rules did. The last run of each rule stays, because its page shows it.</summary>
     [Range(1, 3_650)]
     public int RuleRunDays { get; init; } = 90;
+
+    /// <summary>What people were told, read or not. The tickets themselves keep their history.</summary>
+    [Range(1, 3_650)]
+    public int NotificationDays { get; init; } = 90;
 }

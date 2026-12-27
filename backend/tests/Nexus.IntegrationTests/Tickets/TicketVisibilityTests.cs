@@ -23,6 +23,7 @@ public sealed class TicketVisibilityTests(NexusApiFactory factory)
         ["ListComments"] = (id, _) => (HttpMethod.Get, $"{id}/comments", null),
         ["AddComment"] = (id, _) => (HttpMethod.Post, $"{id}/comments", new { body = "Hello" }),
         ["ListHistory"] = (id, _) => (HttpMethod.Get, $"{id}/history", null),
+        ["SearchColleagues"] = (id, _) => (HttpMethod.Get, $"{id}/colleagues", null),
         ["Watch"] = (id, _) => (HttpMethod.Put, $"{id}/watch", null),
         ["Unwatch"] = (id, _) => (HttpMethod.Delete, $"{id}/watch", null),
         ["AddRelated"] = (id, _) => (HttpMethod.Post, $"{id}/related", new { number = "NEX-999999999" }),

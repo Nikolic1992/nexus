@@ -6,12 +6,15 @@ import { type KeyboardEvent, useState } from 'react';
 import { serverErrors, useAppForm } from '@/components/form/app-form';
 import { Form } from '@/components/form/form';
 import { FormError } from '@/components/form/form-error';
+import type { Person } from '@/features/directory/schemas/directory.schemas';
+import { mentionedIn } from '../mentions';
 import { sendMessageOptions } from '../mutations/ticket.mutations';
 import { messageSchema } from '../schemas/ticket-form.schemas';
 import type { TicketDetail } from '../schemas/ticket.schemas';
 import { useIdempotencyKey } from '../use-idempotency-key';
 import { FailedFiles } from './failed-files';
 import { FilePicker } from './file-picker';
+import { NoteField } from './note-field';
 
 type Mode = 'reply' | 'note';
 
@@ -24,17 +27,21 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
   const [files, setFiles] = useState<File[]>([]);
   const send = useMutation(sendMessageOptions(useQueryClient(), ticket.id));
   const idempotency = useIdempotencyKey();
+  const [mentioned, setMentioned] = useState<Person[]>([]);
   const isInternal = mode === 'note' && ticket.abilities.writeNotes;
 
   const form = useAppForm({
     defaultValues: { body: '' },
     onSubmit: async ({ value, formApi }) => {
-      const body = { body: messageSchema.parse(value.body), isInternal };
+      const text = messageSchema.parse(value.body);
+      const mentions = isInternal ? mentionedIn(text, mentioned) : [];
+      const body = { body: text, isInternal, ...(mentions.length > 0 && { mentions }) };
       try {
         await send.mutateAsync({ body, key: idempotency.keyFor(body), files });
         idempotency.finish();
         setFiles([]);
         setMode('reply');
+        setMentioned([]);
         formApi.reset();
       } catch (error) {
         formApi.setErrorMap(serverErrors(error));
@@ -75,19 +82,30 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
       <FormError error={send.error} />
       <FailedFiles files={send.data?.failedFiles ?? []} />
       <form.AppField name="body" validators={{ onSubmit: messageSchema }}>
-        {(field) => (
-          <field.TextAreaField
-            label={isInternal ? 'Internal note' : 'Reply'}
-            rows={3}
-            description={
-              isInternal
-                ? `Only people who handle ${ticket.department.name} tickets can read this. The requester will not see it.`
-                : ticket.abilities.writeNotes
+        {(field) =>
+          isInternal ? (
+            <NoteField
+              ticketId={ticket.id}
+              label="Internal note"
+              rows={3}
+              description={`Only people who handle ${ticket.department.name} tickets can read this. The requester will not see it. Type @ to notify a colleague.`}
+              mentioned={mentioned}
+              onMention={(person) => {
+                setMentioned((people) => [...people, person]);
+              }}
+            />
+          ) : (
+            <field.TextAreaField
+              label="Reply"
+              rows={3}
+              description={
+                ticket.abilities.writeNotes
                   ? `${ticket.requester.displayName} will see this.`
                   : `${ticket.department.name} will see this.`
-            }
-          />
-        )}
+              }
+            />
+          )
+        }
       </form.AppField>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <FilePicker files={files} onChange={setFiles} />

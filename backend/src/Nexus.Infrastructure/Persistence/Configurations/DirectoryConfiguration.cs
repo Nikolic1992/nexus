@@ -12,6 +12,7 @@ internal sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
         builder.ToTable("teams");
         builder.Property(t => t.Id).ValueGeneratedNever();
         builder.Property(t => t.Name).HasMaxLength(Team.NameMaxLength);
+        builder.Property(t => t.Version).IsConcurrencyToken();
         builder.HasIndex(t => new { t.DepartmentId, t.Name }).IsUnique();
         builder.HasOne<Department>().WithMany().HasForeignKey(t => t.DepartmentId).OnDelete(DeleteBehavior.Restrict);
     }
@@ -36,6 +37,7 @@ internal sealed class TicketCategoryConfiguration : IEntityTypeConfiguration<Tic
         builder.ToTable("ticket_categories");
         builder.Property(c => c.Id).ValueGeneratedNever();
         builder.Property(c => c.Name).HasMaxLength(TicketCategory.NameMaxLength);
+        builder.Property(c => c.Version).IsConcurrencyToken();
         builder.HasIndex(c => new { c.DepartmentId, c.Name }).IsUnique();
         builder.HasOne<Department>().WithMany().HasForeignKey(c => c.DepartmentId).OnDelete(DeleteBehavior.Restrict);
     }

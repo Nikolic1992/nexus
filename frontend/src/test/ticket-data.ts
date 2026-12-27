@@ -86,6 +86,7 @@ export function page(items: unknown[], totalCount = items.length) {
 
 const reference: Record<string, unknown> = {
   '/saved-views': [],
+  '/notifications/unread-count': { count: 0, isMore: false },
   '/departments': [
     { ...service, key: 'IT', description: 'Computers and accounts.', worksHere: true },
     { ...finance, key: 'FIN', description: null, worksHere: false },

@@ -1,4 +1,5 @@
 import { mutationOptions, type QueryClient } from '@tanstack/react-query';
+import type { Save } from '@/components/managed/use-versioned-save';
 import { dashboardKeys } from '@/features/dashboard/queries/dashboard.keys';
 import { ticketKeys } from '@/features/tickets/queries/ticket.keys';
 import {
@@ -19,12 +20,6 @@ import {
   type RuleBody,
 } from '../api/sla.api';
 import { slaKeys } from '../queries/sla.keys';
-
-/** What an editor saves: a new record without a version, or a change based on one. */
-export interface Save<TBody> {
-  base: { id: string; version: number } | undefined;
-  body: TBody;
-}
 
 /** A change to policies or hours moves the deadlines of every open ticket. */
 function refresh(queryClient: QueryClient) {

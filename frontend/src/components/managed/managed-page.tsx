@@ -9,13 +9,19 @@ import { Pagination } from '@/components/data-table/pagination';
 import { useDataTable } from '@/components/data-table/use-data-table';
 import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
-import type { ManagedListQuery } from '../api/sla.api';
+import type { ManagedListQuery } from './use-managed-list';
 
 interface ManagedPageProps<TRow extends RowData & { id: string }> {
   title: string;
   description: string;
-  createLabel: string;
-  onCreate: () => void;
+  /** Left out for lists that nobody adds to, or not this reader. */
+  creation?: { label: string; onCreate: () => void };
+  /** Other buttons beside the title. */
+  actions?: ReactNode;
+  /** Filters above the table. */
+  toolbar?: ReactNode;
+  /** True when a filter hides something, so that an empty list says so. */
+  isFiltered?: boolean;
   /** Names the table among the stored preferences. */
   tableId: string;
   columns: DataTableColumns<TRow>;
@@ -25,17 +31,19 @@ interface ManagedPageProps<TRow extends RowData & { id: string }> {
   emptyTitle: string;
   emptyText: string;
   /** Dialogs. */
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 const none: never[] = [];
 
-/** The three lists that administrators keep: what is in them differs, how they work does not. */
+/** The lists that administrators keep: what is in them differs, how they work does not. */
 export function ManagedPage<TRow extends RowData & { id: string }>({
   title,
   description,
-  createLabel,
-  onCreate,
+  creation,
+  actions,
+  toolbar,
+  isFiltered = false,
   tableId,
   columns,
   query,
@@ -50,10 +58,12 @@ export function ManagedPage<TRow extends RowData & { id: string }>({
     columns,
     rows: query.data?.items ?? none,
     getRowId: ({ id }) => id,
-    sort: list.sort,
-    onSortChange: (sort) => {
-      onListChange({ sort });
-    },
+    sort: list.sort || undefined,
+    onSortChange: list.sort
+      ? (sort) => {
+          onListChange({ sort });
+        }
+      : undefined,
   });
   const isBeyondTheEnd = (query.data?.totalCount ?? 0) > 0;
 
@@ -65,13 +75,17 @@ export function ManagedPage<TRow extends RowData & { id: string }>({
       actions={
         <>
           <ColumnMenu model={model} />
-          <Button size="sm" onClick={onCreate}>
-            <PlusIcon aria-hidden />
-            {createLabel}
-          </Button>
+          {actions}
+          {creation && (
+            <Button size="sm" onClick={creation.onCreate}>
+              <PlusIcon aria-hidden />
+              {creation.label}
+            </Button>
+          )}
         </>
       }
     >
+      {toolbar && <div className="mb-3 flex flex-wrap items-center gap-2">{toolbar}</div>}
       <DataTable
         model={model}
         label={title}
@@ -79,9 +93,15 @@ export function ManagedPage<TRow extends RowData & { id: string }>({
         loadingLabel={`Loading ${title.toLowerCase()}`}
         empty={
           <>
-            <h2 className="font-medium">{isBeyondTheEnd ? 'This page is empty' : emptyTitle}</h2>
+            <h2 className="font-medium">
+              {isBeyondTheEnd ? 'This page is empty' : isFiltered ? 'Nothing matches' : emptyTitle}
+            </h2>
             <p className="mx-auto mt-1 max-w-md text-muted-foreground">
-              {isBeyondTheEnd ? 'The list has become shorter since this address was opened.' : emptyText}
+              {isBeyondTheEnd
+                ? 'The list has become shorter since this address was opened.'
+                : isFiltered
+                  ? 'Remove a filter or search for something shorter.'
+                  : emptyText}
             </p>
             {isBeyondTheEnd && (
               <Button

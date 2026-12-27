@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ManagedListQuery } from '@/components/managed/use-managed-list';
 import { pageOf, type TicketPriority } from '@/features/tickets/schemas/ticket.schemas';
 import { apiRequest } from '@/lib/api';
 import {
@@ -11,12 +12,6 @@ import {
 } from '../schemas/sla.schemas';
 
 const noContent = z.undefined();
-
-export interface ManagedListQuery {
-  page: number;
-  pageSize: number;
-  sort: string;
-}
 
 /** Every change names the version it is based on. */
 interface Versioned {

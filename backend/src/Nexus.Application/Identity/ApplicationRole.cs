@@ -6,7 +6,12 @@ public sealed class ApplicationRole : IdentityRole<Guid>
 {
     private ApplicationRole() { }
 
-    public static ApplicationRole Create(string name) => new() { Id = Guid.CreateVersion7(), Name = name };
+    /// <summary>Raised with every change to the role's permissions.</summary>
+    public int Version { get; private set; }
+
+    public static ApplicationRole Create(string name) => new() { Id = Guid.CreateVersion7(), Name = name, Version = 1 };
+
+    internal void MarkChanged() => Version++;
 }
 
 public sealed class RolePermission

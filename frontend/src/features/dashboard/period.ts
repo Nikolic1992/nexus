@@ -61,3 +61,8 @@ export function previousTitle(period: Period): string {
     period.preset === 'custom' ? countDays(period.from, period.to) : Number.parseInt(period.preset, 10);
   return days === 1 ? 'on the day before' : `in the previous ${days} days`;
 }
+
+/** "Europe/Belgrade" becomes "Belgrade". */
+export function placeOf(timeZone: string): string {
+  return timeZone.split('/').at(-1)?.replaceAll('_', ' ') ?? timeZone;
+}

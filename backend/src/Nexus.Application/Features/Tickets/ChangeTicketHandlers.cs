@@ -3,6 +3,7 @@ using Nexus.Application.Features.Sla;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
+using Nexus.Domain.Enums;
 
 namespace Nexus.Application.Features.Tickets;
 
@@ -103,7 +104,12 @@ public sealed class AssignTicketHandler(
 }
 
 public sealed class ChangeTicketStatusHandler(
-    IApplicationDbContext db, TicketViewerReader viewers, TicketReader reader, SlaTracker sla, TimeProvider timeProvider)
+    IApplicationDbContext db,
+    TicketViewerReader viewers,
+    TicketReferences references,
+    TicketReader reader,
+    SlaTracker sla,
+    TimeProvider timeProvider)
 {
     public async Task<TicketDetail> HandleAsync(
         Guid userId, Guid ticketId, ChangeTicketStatusRequest request, CancellationToken cancellationToken)
@@ -123,6 +129,12 @@ public sealed class ChangeTicketStatusHandler(
                 ticket.EnsureVersion(request.Version);
                 var now = timeProvider.GetUtcNow();
                 ticket.ChangeStatus(request.Status, userId, now);
+
+                if (request.Status == TicketStatus.Reopened)
+                {
+                    await references.ReleaseFromGoneAssigneeAsync(ticket, userId, now, ct);
+                }
+
                 await sla.FollowAsync(ticket, now, ct);
                 return await db.SaveChangesAsync(ct);
             },

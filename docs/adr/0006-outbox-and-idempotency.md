@@ -16,7 +16,10 @@ A message broker would add a system to operate without removing the need for the
 
 ### What it delivers to
 
-Notifications come in Phase 8. Until then there is one real consumer, `TicketAuditConsumer`, which copies what happened to tickets into the audit log.
+| Consumer | Job |
+| --- | --- |
+| `TicketAuditConsumer` | Copies what happened to tickets into the audit log |
+| `TicketNotifier` | Tells the people concerned ([ADR 0010](0010-notifications.md)) |
 
 A message of a type that no consumer wants is never marked as delivered. It fails like any other and ends up under failed work, because "delivered to nobody" would hide a lost event.
 
@@ -26,6 +29,7 @@ A consumer implements `IOutboxConsumer` and is registered in `AddApplication`. F
 | --- | --- |
 | `actorId` | Null for what NEXUS did by itself |
 | `isInternal` | Only for people who work in the ticket's department. A requester must not learn of the event, not even that there was one |
+| `isPast` | The event is older than notifications. Record it, but tell nobody |
 
 ### What is guaranteed
 
@@ -34,7 +38,7 @@ Consumers run in the transaction that marks the message as delivered.
 - **What a consumer writes to the database happens once.** It commits together with the mark or not at all. A crash in between leaves neither.
 - **What it does outside the database happens at least once.** An email that was sent before a crash is sent again, so such a consumer has to recognise the message by its identifier.
 - When one consumer fails, the message goes to all of them again. The rolled-back transaction took the database work of the others with it.
-- Consumers protect themselves all the same: an audit entry has the identifier of its history entry, and notifications will have a unique index on event and user.
+- Consumers protect themselves all the same: an audit entry has the identifier of its history entry, and notifications have a unique index on event and user.
 
 A message that ends the whole process each time never reaches the line that counts the attempt, so it is tried without limit. The others are still delivered, by the next instance or after the next start. Nothing here can cause that today.
 
@@ -70,6 +74,7 @@ A different body under the same key returns 422. Records expire after 24 hours, 
 | --- | --- |
 | Delivered messages | After 7 days |
 | Runs of workflow rules | After 90 days, except the latest of each rule |
+| Notifications, read or not | After 90 days |
 | Idempotency records | Once expired |
 | Refresh tokens | At the absolute end of their session. Until then, recognising a replay needs them ([ADR 0004](0004-browser-token-strategy.md)) |
 

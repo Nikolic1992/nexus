@@ -22,9 +22,23 @@ Requests to internal departments arrive by email, chat and in person. Nobody can
 | `tickets.delete`, `users.manage`, `departments.manage`, `sla.manage`, `audit.read`, `operations.manage` | | | | ✓ | ✓ |
 | `settings.manage` | | | | | ✓ |
 
-These are the starting values. They live in the database and can be changed; seeding again does not undo a change. A permission says what someone may do, and the "Sees" column says to which tickets. `audit.read` works only for roles that see the whole organisation. `operations.manage` covers background work that failed.
+These are the starting values. They live in the database, and whoever has `settings.manage` can change them on the Roles page; seeding again does not undo a change. SuperAdmin always has all of them. A permission says what someone may do, and the "Sees" column says to which tickets. `audit.read` works only for roles that see the whole organisation. `operations.manage` covers background work that failed.
 
 Self-registration always creates a Requester. Only an administrator can grant any other role.
+
+### Administering access
+
+- Nobody gives a role or permission that goes beyond their own, changes somebody who has more access than they do, or changes their own access.
+- The last active SuperAdmin cannot be deactivated or given another role.
+- A change takes effect with the next request. Deactivating somebody ends their sessions at once and gives their open tickets back to the team.
+- A department or team with open tickets cannot be deactivated. Every open ticket stays visible to somebody who can work on it.
+- Administrators do not create accounts or set passwords. People register themselves.
+
+[ADR 0011](adr/0011-administration.md) has the details.
+
+## Notifications
+
+People hear about tickets assigned to them, changed priorities, replies, internal notes that mention them, approaching and missed SLA deadlines, and resolved tickets. Everybody can switch off each kind, and nobody hears about their own actions or about a ticket or note that they may not see. Requesters hear about priorities, public replies and resolutions of their own tickets. [ADR 0010](adr/0010-notifications.md) lists who hears about what.
 
 ## Scope
 
@@ -33,7 +47,8 @@ Self-registration always creates a Requester. Only an administrator can grant an
 3. **Tables**: server-side search, filters, sorting, paging, saved views and CSV export.
 4. **SLA**: response and resolution targets in business hours, with escalation, and workflow rules that sort new tickets.
 5. **Notifications**: in-app, with per-user preferences.
-6. **Administration**: users, roles, departments, teams, SLA policies, audit log.
+6. **Administration**: users, roles, departments, teams, categories, SLA policies, settings, audit log.
+7. **Reports**: the work of departments, teams, categories and agents over a period.
 
 **Not in the first version:** email delivery, a visual workflow editor, multiple organisations, native mobile apps, single sign-on.
 
@@ -53,12 +68,12 @@ The domain model enforces this table, and the API returns the allowed next statu
 
 ## Quality targets
 
-Phase 7 measured the times with 100,000 tickets: [Performance](performance.md).
+The times were measured with 100,000 tickets: [Performance](performance.md).
 
 | Area | Target |
 | --- | --- |
-| Ticket list and detail | Under 200 ms at the 95th percentile, server time |
-| Dashboard | Under 500 ms uncached |
+| Lists and ticket detail | Under 200 ms at the 95th percentile, server time |
+| Dashboard and reports | Under 500 ms uncached |
 | Concurrent edits | Never silently overwritten; the second writer gets a 409 |
 | Duplicate submission | A retried create never produces a second ticket |
 | Cache outage | All features keep working, more slowly |

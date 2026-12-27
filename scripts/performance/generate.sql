@@ -261,6 +261,57 @@ BEGIN
     END IF;
 END $$;
 
+-- What Phase 8 added, again only where the schema has it.
+DO $$
+BEGIN
+    IF to_regclass('nexus.notifications') IS NOT NULL THEN
+        -- A longer list of users: people who have an account and never asked for anything.
+        EXECUTE $insert$
+            INSERT INTO nexus.users (id, organization_id, display_name, is_active, created_at, updated_at, user_name,
+                normalized_user_name, email, normalized_email, email_confirmed, security_stamp, lockout_enabled, access_failed_count)
+            SELECT gen_random_uuid(), (SELECT id FROM nexus.organizations ORDER BY id LIMIT 1), 'Visitor ' || lpad(i::text, 4, '0'),
+                i % 10 > 0, now() - i * interval '3 hours', now(), x.email, upper(x.email), x.email, upper(x.email), false, 'none', true, 0
+            FROM generate_series(1, 5000) i CROSS JOIN LATERAL (SELECT 'visitor' || i || '@volume.example' AS email) x
+            $insert$;
+        EXECUTE $insert$
+            INSERT INTO nexus.user_roles (user_id, role_id)
+            SELECT u.id, r.id FROM nexus.users u JOIN nexus.roles r ON r.name = 'Requester' WHERE u.email LIKE 'visitor%@volume.example'
+            $insert$;
+
+        -- Ninety days of news for those whom a ticket concerns. What is older than two weeks has been read.
+        EXECUTE $insert$
+            INSERT INTO nexus.notifications (id, user_id, event_id, ticket_id, kind, is_internal, created_at, read_at)
+            SELECT pg_temp.uuid7(h.occurred_at), p.user_id, h.id, h.ticket_id,
+                CASE h.action WHEN 'CommentAdded' THEN 'Commented' WHEN 'AssignmentChanged' THEN 'Assigned'
+                    WHEN 'SlaBreached' THEN 'SlaBreached' ELSE 'Resolved' END,
+                h.is_internal, h.occurred_at + interval '3 seconds',
+                CASE WHEN h.occurred_at < now() - interval '14 days' THEN h.occurred_at + interval '1 hour' END
+            FROM nexus.ticket_history h
+            JOIN nexus.tickets t ON t.id = h.ticket_id
+            CROSS JOIN LATERAL (
+                SELECT t.requester_id WHERE NOT h.is_internal AND h.action <> 'AssignmentChanged'
+                UNION SELECT t.assignee_id WHERE t.assignee_id IS NOT NULL
+                UNION SELECT w.user_id FROM nexus.ticket_watchers w
+                    WHERE w.ticket_id = t.id AND NOT h.is_internal AND h.action <> 'AssignmentChanged') p (user_id)
+            WHERE h.occurred_at > now() - interval '90 days' AND p.user_id IS DISTINCT FROM h.actor_id
+                AND (h.action IN ('CommentAdded', 'AssignmentChanged', 'SlaBreached')
+                    OR (h.action = 'StatusChanged' AND h.changes @> '[{"to":"Resolved"}]'))
+            ORDER BY h.occurred_at
+            $insert$;
+
+        -- The hardest case: the demonstration requester used to be an agent, and none of the 5,000 unread
+        -- notifications from that time may be shown or counted.
+        EXECUTE $insert$
+            INSERT INTO nexus.notifications (id, user_id, event_id, ticket_id, kind, is_internal, created_at)
+            SELECT pg_temp.uuid7(h.occurred_at), u.id, h.id, h.ticket_id, 'Commented', h.is_internal, h.occurred_at
+            FROM (SELECT * FROM nexus.ticket_history WHERE action = 'CommentAdded' ORDER BY occurred_at DESC LIMIT 5200) h
+            JOIN nexus.tickets t ON t.id = h.ticket_id
+            JOIN nexus.users u ON u.email = 'requester@nexus.example' AND u.id <> t.requester_id
+            ON CONFLICT DO NOTHING
+            $insert$;
+    END IF;
+END $$;
+
 COMMIT;
 
 VACUUM (ANALYZE);

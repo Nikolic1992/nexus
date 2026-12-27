@@ -1,7 +1,12 @@
 import { useMutation, type UseMutationOptions } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError } from '@/lib/api';
-import type { Save } from './mutations/sla.mutations';
+
+/** What an editor saves: a new record without a version, or a change based on one. */
+export interface Save<TBody> {
+  base: { id: string; version: number } | undefined;
+  body: TBody;
+}
 
 /**
  * Saves a record on top of the version the editor was opened with. When somebody else was faster, nothing
@@ -24,7 +29,10 @@ export function useVersionedSave<TItem extends { id: string; version: number }, 
   /** Rejects with what the form has to show. Resolves with false when there was a conflict. */
   async function submit(body: TBody): Promise<boolean> {
     try {
-      await save.mutateAsync({ base, body });
+      const saved = await save.mutateAsync({ base, body });
+      // An editor that stays open goes on from here.
+      if (base) setBase(saved);
+      setTheirs(undefined);
       return true;
     } catch (error) {
       if (!base || !(error instanceof ApiError && error.code === 'concurrency.conflict')) throw error;

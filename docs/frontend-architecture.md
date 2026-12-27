@@ -13,7 +13,9 @@ src/features/<name>/
   components/  pages/
 ```
 
-Features may import from `lib` and `components`. They do not import from each other's internals; `features/auth` and `features/directory` are the two that others build on. `features/dashboard` also builds on `features/tickets`, because its numbers are links to the ticket list: `ticketListPath(filters)` writes their addresses. `features/sla`, the management of policies, hours and rules, takes priorities and SLA wording from there. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
+Features may import from `lib` and `components`. They do not import from each other's internals; `features/auth` and `features/directory` are the two that others build on. `features/dashboard` and `features/reports` also build on `features/tickets`, because their numbers are links to the ticket list: `ticketListPath(filters)` writes their addresses. Reports take the period and the charts from the dashboard. `features/sla` takes priorities and SLA wording from tickets.
+
+`features/administration` manages users, roles, departments, teams, categories and settings, `features/operations` the audit log and failed work, and `features/notifications` the notification centre. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
 
 `features/tickets` is the fullest example of this structure. `features/directory` holds what several features need to choose from: departments, teams, categories, tags and people. The examples below are shortened.
 
@@ -94,7 +96,9 @@ Keys are hierarchical. Invalidating `ticketKeys.lists()` refreshes every filtere
 | Default | 30 s | Avoids refetching while moving between pages |
 | Departments, categories | 5 min | Rarely change |
 | Ticket detail, comments, history | 5 s | People act on them, so they are checked again whenever they are shown. The seconds let the request from the route's loader serve the page as well |
-| Dashboard reports | 60 s | The server keeps them for a minute, so asking sooner gives the same answer |
+| Dashboard and reports | 60 s | The server keeps them for a minute, so asking sooner gives the same answer |
+| Number of unread notifications | 15 s, and asked every 60 s while the tab is visible | [ADR 0010](adr/0010-notifications.md) |
+| Consequences of a deactivation | 0 | A warning has to show the present |
 | Dashboard activity | 0 | Someone who returns from a ticket expects to see what they did |
 
 **Mutations** are factories too:
@@ -113,7 +117,7 @@ export function createTicketOptions(queryClient: QueryClient) {
 
 Creating tickets and comments sends an `Idempotency-Key` from `useIdempotencyKey()`. The key stays the same while the content does, so pressing the button again after a lost answer cannot create a second record. Only these mutations retry by themselves.
 
-Optimistic updates are limited to changes that are easy to undo and rarely fail: watching a ticket and marking a notification as read. Status, assignment and priority wait for the server, because each can be rejected with a 409 or 422.
+Optimistic updates are limited to a change that is easy to undo and rarely fails: watching a ticket. Status, assignment and priority wait for the server, because each can be rejected with a 409 or 422.
 
 ### When two people change one ticket
 
@@ -200,7 +204,9 @@ const model = useDataTable({ id: 'tickets', columns: ticketColumns, rows, getRow
 
 ### Management pages
 
-`features/sla` has three lists that work alike. `ManagedPage` holds what they share, and `useManagedList()` keeps page and order in the address. `useVersionedSave()` handles a conflict: nothing is saved, the typed text stays, and the user either replaces the other version knowingly or loads it. Phase 8 can use the same parts for users and teams.
+All lists that administrators manage work alike. What they share is in `components/managed`: `ManagedPage` is the page itself, and `useManagedList()` keeps page, order and filters in the address. `useVersionedSave()` handles a conflict: nothing is saved, the typed text stays, and the user either replaces the other version knowingly or loads it.
+
+Before something is deactivated, or somebody loses a role or a team, the dialog asks the server what that means and says it with numbers. The save button waits for the answer. When the server says that it would refuse, the reason is shown instead. `mayChange` and `mayGrant` decide what is offered; the interface has no rules of its own about who may do what.
 
 `RequirePermission` around the routes explains a missing permission instead of showing failed requests. The API refuses in any case.
 
@@ -209,6 +215,13 @@ const model = useDataTable({ id: 'tickets', columns: ticketColumns, rows, getRow
 - `BulkDialog` counts what matches again before it asks, and lists every refused ticket with its reason afterwards. It keeps the tickets and versions from the moment it opened.
 - `apiDownload()` returns a file only when all of it has arrived. A broken download throws `NetworkError` and saves nothing. The proxy in front of the API must pass on a broken connection; `vite.config.ts` does this for development.
 - `?saved=<id>` only names the open view. The filters stand beside it in the address, so a link also works for people who do not have the view.
+
+### Notifications
+
+- `NotificationCentre` in the top bar shows the unread number and, once opened, the latest notifications. `/notifications` has all of them.
+- Opening one marks it as read. "Mark all as read" sends the time of the newest one on screen, so one that arrives at that moment stays unread.
+- `notification-text.ts` words every kind. An unknown kind fails in the Zod schema, not silently.
+- `NoteField` offers colleagues after `@`. The people picked are sent as identifiers beside the text. A name that is deleted from the text is no longer sent.
 
 ### Global search
 

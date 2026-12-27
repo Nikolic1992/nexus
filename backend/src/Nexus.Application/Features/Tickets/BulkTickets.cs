@@ -208,6 +208,11 @@ public sealed class BulkTicketsHandler(
             if (isChanged)
             {
                 ticket.ChangeStatus(status, viewer.UserId, now);
+
+                if (status == TicketStatus.Reopened)
+                {
+                    await references.ReleaseFromGoneAssigneeAsync(ticket, viewer.UserId, now, cancellationToken);
+                }
             }
         }
         else if (request.Priority is { } priority)
@@ -220,6 +225,7 @@ public sealed class BulkTicketsHandler(
         {
             viewer.Demand(Permissions.TicketsAssign, ticket.DepartmentId);
             ticket.EnsureVersion(target.Version);
+            await references.EnsureStillUsableAsync(ticket.OrganizationId, plan.Placement!, cancellationToken);
             isChanged = ticket.Place(
                 plan.Placement!,
                 await references.CurrentNamesAsync(ticket, cancellationToken),

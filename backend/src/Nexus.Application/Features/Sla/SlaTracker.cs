@@ -132,10 +132,13 @@ public sealed class SlaTracker(IApplicationDbContext db, IAutomationSql sql)
     private IQueryable<SlaPolicy> PoliciesOf(Guid organizationId) =>
         db.SlaPolicies.AsNoTracking().Include(p => p.Targets).Where(p => p.OrganizationId == organizationId);
 
-    /// <summary>Hours that have not changed keep their calendar, which is how unaffected tickets are told apart.</summary>
-    private async Task<Dictionary<Guid, (int Version, WorkingCalendar Calendar)>> LoadCalendarsAsync(
+    /// <summary>
+    /// Hours that have not changed keep their calendar, which is how unaffected tickets are told apart. In
+    /// another time zone the same hours are other hours.
+    /// </summary>
+    private async Task<Dictionary<Guid, (string Version, WorkingCalendar Calendar)>> LoadCalendarsAsync(
         Guid organizationId,
-        Dictionary<Guid, (int Version, WorkingCalendar Calendar)>? known,
+        Dictionary<Guid, (string Version, WorkingCalendar Calendar)>? known,
         CancellationToken cancellationToken)
     {
         var zoneId = await db.Organizations
@@ -149,9 +152,11 @@ public sealed class SlaTracker(IApplicationDbContext db, IAutomationSql sql)
 
         return hours.ToDictionary(
             h => h.Id,
-            h => known?.TryGetValue(h.Id, out var old) == true && old.Version == h.Version ? old : (h.Version, h.ToCalendar(zone)));
+            h => known?.TryGetValue(h.Id, out var old) == true && old.Version == VersionOf(h) ? old : (VersionOf(h), h.ToCalendar(zone)));
+
+        string VersionOf(BusinessHours h) => $"{zoneId}:{h.Version}";
     }
 
-    private static Dictionary<Guid, WorkingCalendar> Calendars(Dictionary<Guid, (int Version, WorkingCalendar Calendar)> hours) =>
+    private static Dictionary<Guid, WorkingCalendar> Calendars(Dictionary<Guid, (string Version, WorkingCalendar Calendar)> hours) =>
         hours.ToDictionary(h => h.Key, h => h.Value.Calendar);
 }

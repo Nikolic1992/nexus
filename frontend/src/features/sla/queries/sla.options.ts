@@ -1,4 +1,5 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
+import type { ManagedListQuery } from '@/components/managed/use-managed-list';
 import {
   fetchBusinessHours,
   fetchBusinessHoursList,
@@ -7,7 +8,6 @@ import {
   fetchRule,
   fetchRuleRuns,
   fetchRules,
-  type ManagedListQuery,
 } from '../api/sla.api';
 import { slaKeys } from './sla.keys';
 

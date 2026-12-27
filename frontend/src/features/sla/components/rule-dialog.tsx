@@ -9,14 +9,14 @@ import { directoryQueries } from '@/features/directory/queries/directory.options
 import { PriorityMark } from '@/features/tickets/components/ticket-badges';
 import { ticketPriorities } from '@/features/tickets/schemas/ticket.schemas';
 import { deleteRuleOptions, saveRuleOptions } from '../mutations/sla.mutations';
-import { optionsWith } from '../options';
+import { optionsWith } from '@/components/managed/options-with';
 import { slaQueries } from '../queries/sla.options';
 import { NAME_MAX_LENGTH, ruleFormSchema, toRuleBody, toRuleForm } from '../schemas/sla-form.schemas';
 import type { WorkflowRule } from '../schemas/sla.schemas';
-import { useVersionedSave } from '../use-versioned-save';
-import { ConflictNotice } from './conflict-notice';
-import { EditorFooter } from './editor-footer';
-import { GroupError } from './group-error';
+import { useVersionedSave } from '@/components/managed/use-versioned-save';
+import { ConflictNotice } from '@/components/managed/conflict-notice';
+import { EditorFooter } from '@/components/managed/editor-footer';
+import { GroupError } from '@/components/managed/group-error';
 
 interface RuleDialogProps {
   /** Undefined for a new rule. */

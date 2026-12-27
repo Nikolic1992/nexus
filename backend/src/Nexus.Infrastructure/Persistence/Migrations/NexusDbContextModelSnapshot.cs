@@ -68,6 +68,10 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("normalized_name");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
                     b.HasKey("Id")
                         .HasName("pk_roles");
 
@@ -158,6 +162,10 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)")
                         .HasColumnName("user_name");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
 
                     b.HasKey("Id")
                         .HasName("pk_users");
@@ -436,6 +444,11 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
                     b.HasKey("Id")
                         .HasName("pk_departments");
 
@@ -539,6 +552,101 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                     b.ToTable("idempotency_records", "nexus");
                 });
 
+            modelBuilder.Entity("Nexus.Domain.Entities.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<bool>("IsInternal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_internal");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ticket_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_notifications");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_notifications_created_at");
+
+                    b.HasIndex("TicketId")
+                        .HasDatabaseName("ix_notifications_ticket_id");
+
+                    b.HasIndex("EventId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_notifications_event_id_user_id");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_notifications_user_id_created_at");
+
+                    b.HasIndex(new[] { "UserId", "CreatedAt" }, "unread")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_notifications_unread")
+                        .HasFilter("read_at IS NULL");
+
+                    b.ToTable("notifications", "nexus", t =>
+                        {
+                            t.HasCheckConstraint("ck_notifications_kind", "kind IN ('Assigned', 'PriorityChanged', 'Commented', 'Mentioned', 'SlaApproaching', 'SlaBreached', 'Resolved')");
+                        });
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.NotificationPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Channel")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.HasKey("UserId", "Channel", "Kind")
+                        .HasName("pk_notification_preferences");
+
+                    b.ToTable("notification_preferences", "nexus", t =>
+                        {
+                            t.HasCheckConstraint("ck_notification_preferences_channel", "channel IN ('InApp')");
+
+                            t.HasCheckConstraint("ck_notification_preferences_kind", "kind IN ('Assigned', 'PriorityChanged', 'Commented', 'Mentioned', 'SlaApproaching', 'SlaBreached', 'Resolved')");
+                        });
+                });
+
             modelBuilder.Entity("Nexus.Domain.Entities.Organization", b =>
                 {
                     b.Property<Guid>("Id")
@@ -570,6 +678,11 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
 
                     b.HasKey("Id")
                         .HasName("pk_organizations");
@@ -982,6 +1095,11 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
                     b.HasKey("Id")
                         .HasName("pk_teams");
 
@@ -1284,6 +1402,11 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
                     b.HasKey("Id")
                         .HasName("pk_ticket_categories");
 
@@ -1380,6 +1503,25 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_ticket_history_action", "action IN ('Created', 'Edited', 'PriorityChanged', 'AssignmentChanged', 'StatusChanged', 'CommentAdded', 'AttachmentAdded', 'RelatedTicketAdded', 'RelatedTicketRemoved', 'Deleted', 'SlaApproaching', 'SlaBreached', 'Escalated', 'RuleApplied', 'AutomationFailed')");
                         });
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.TicketMention", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("EventId", "UserId")
+                        .HasName("pk_ticket_mentions");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_ticket_mentions_user_id");
+
+                    b.ToTable("ticket_mentions", "nexus");
                 });
 
             modelBuilder.Entity("Nexus.Domain.Entities.TicketWatcher", b =>
@@ -1667,6 +1809,40 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_idempotency_records_users_user_id");
                 });
 
+            modelBuilder.Entity("Nexus.Domain.Entities.Notification", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.TicketHistoryEntry", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_notifications_ticket_history_event_id");
+
+                    b.HasOne("Nexus.Domain.Entities.Ticket", null)
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_notifications_tickets_ticket_id");
+
+                    b.HasOne("Nexus.Application.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_notifications_users_user_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.NotificationPreference", b =>
+                {
+                    b.HasOne("Nexus.Application.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_notification_preferences_users_user_id");
+                });
+
             modelBuilder.Entity("Nexus.Domain.Entities.RefreshToken", b =>
                 {
                     b.HasOne("Nexus.Application.Identity.ApplicationUser", null)
@@ -1913,6 +2089,23 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_ticket_history_tickets_ticket_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.TicketMention", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.TicketHistoryEntry", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ticket_mentions_ticket_history_event_id");
+
+                    b.HasOne("Nexus.Application.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ticket_mentions_users_user_id");
                 });
 
             modelBuilder.Entity("Nexus.Domain.Entities.TicketWatcher", b =>

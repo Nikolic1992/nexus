@@ -8,6 +8,7 @@ using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
 using Nexus.Domain.Enums;
 using Nexus.IntegrationTests.Infrastructure;
+using Nexus.IntegrationTests.Persistence;
 using Nexus.IntegrationTests.Tickets;
 
 namespace Nexus.IntegrationTests.Sla;
@@ -36,16 +37,16 @@ public sealed class SlaUpgradeTests
             SELECT id, permission FROM nexus.roles, unnest({Roles.DefaultPermissions[Roles.Admin].ToArray()}) permission WHERE name = 'Admin'
             """,
             Cancellation));
-        using var world = await TicketWorld.CreateAsync(factory);
-        var admin = await world.AddAsync(Roles.Admin);
+        var (organizationId, departmentId, admin) = await OldDatabase.AddPersonAsync(factory, Roles.Admin);
+        using var browser = admin.Browser;
         var states = Enum.GetNames<TicketStatus>();
         await factory.WithDbAsync(db => db.Database.ExecuteSqlAsync(
             $"""
             WITH added AS (
                 INSERT INTO nexus.tickets (id, organization_id, subject, description, status, priority, requester_id,
                     department_id, resolved_at, closed_at, deleted_at, version, created_at, updated_at)
-                SELECT gen_random_uuid(), {world.Organization.Id}, status || CASE WHEN deleted THEN ' deleted' ELSE '' END, 'x',
-                    status, 'High', {admin.Id}, {world.It.Id},
+                SELECT gen_random_uuid(), {organizationId}, status || CASE WHEN deleted THEN ' deleted' ELSE '' END, 'x',
+                    status, 'High', {admin.Id}, {departmentId},
                     CASE WHEN status IN ('Resolved', 'Closed') THEN now() - interval '80 days' END,
                     CASE WHEN status = 'Closed' THEN now() - interval '70 days' END,
                     CASE WHEN deleted THEN now() END, 7, now() - interval '90 days', now() - interval '60 days'
@@ -57,6 +58,7 @@ public sealed class SlaUpgradeTests
             Cancellation));
 
         await MigrateAsync(factory, null);
+        await browser.LoginAsync(admin.Email);
 
         var old = await ListAsync(admin);
         Assert.Equal(states.Order(StringComparer.Ordinal), old.Select(t => t.Subject));
@@ -65,7 +67,7 @@ public sealed class SlaUpgradeTests
         Assert.Equal(admin.Id, Assert.Single(await admin.HistoryAsync(old[0].Id)).Actor!.Id);
         Assert.Equal(0, await factory.WithDbAsync(db => db.SlaTracking.CountAsync(Cancellation)));
 
-        await admin.AddPolicyAsync(world.It, 60, 240);
+        await admin.AddPolicyAsync(await factory.WithDbAsync(db => db.Departments.SingleAsync(d => d.Id == departmentId, Cancellation)), 60, 240);
         await factory.RunJobsAsync();
 
         foreach (var ticket in old)

@@ -64,13 +64,8 @@ public sealed class DashboardSummaryHandler(DashboardCache cache, TicketViewerRe
         var (start, end, previousStart, previousEnd) = (period.Start, period.End, period.PreviousStart, period.PreviousEnd);
 
         // All four numbers in one pass over the targets.
-        var counts = await db.SlaTracking
+        var counts = await db.DecidedTargets(now)
             .Where(s => db.Tickets.HandledBy(viewer).Any(t => t.Id == s.TicketId))
-            .Select(s => new
-            {
-                MetAt = s.BreachedAt == null ? s.CompletedAt : null,
-                MissedAt = s.BreachedAt != null || (s.CompletedAt == null && s.DueAt <= now) ? s.DueAt : null,
-            })
             .Where(s => (s.MetAt >= previousStart && s.MetAt < end) || (s.MissedAt >= previousStart && s.MissedAt < end))
             .GroupBy(_ => 1)
             .Select(g => new
@@ -204,49 +199,86 @@ public sealed class DashboardPerformanceHandler(DashboardCache cache, TicketView
 
         return await cache.GetAsync(viewer, "performance", period, async (db, ct) =>
         {
-            var tickets = db.Tickets.HandledBy(viewer);
-
-            var resolved = await (
-                from ticket in tickets.ResolvedWithin(period.Start, period.End)
-                from assignment in db.TicketAssignments.Where(a =>
-                    a.TicketId == ticket.Id
-                    && a.StartedAt <= ticket.ResolvedAt
-                    && (a.EndedAt == null || a.EndedAt > ticket.ResolvedAt))
-                group new { ticket.CreatedAt, ticket.ResolvedAt } by assignment.AssigneeId into owned
-                select new
-                {
-                    AgentId = owned.Key,
-                    Count = owned.Count(),
-                    Minutes = owned.Average(t => (t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes),
-                }).ToDictionaryAsync(g => g.AgentId, ct);
-            var open = await tickets
-                .Unfinished()
-                .Where(t => t.AssigneeId != null)
-                .GroupBy(t => t.AssigneeId!.Value)
-                .Select(g => new { AgentId = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(g => g.AgentId, g => g.Count, ct);
-
-            var ids = resolved.Keys.Union(open.Keys).ToArray();
-            var people = await db.Users
-                .Where(u => ids.Contains(u.Id))
-                .Select(u => new PersonReference(u.Id, u.DisplayName))
-                .ToListAsync(ct);
+            var agents = await db.ReadAgentsAsync(viewer, period, ct);
 
             return new DashboardPerformance(
                 PeriodInfo.Of(period),
                 viewer.SeesWholeOrganization ? [] : viewer.DepartmentIds,
-                people.Count,
-                [.. people
-                    .Select(person =>
-                    {
-                        var done = resolved.GetValueOrDefault(person.Id);
-                        return new AgentPerformance(person, done?.Count ?? 0, done?.Minutes, open.GetValueOrDefault(person.Id));
-                    })
+                agents.Count,
+                [.. agents
                     .OrderByDescending(a => a.Resolved)
                     .ThenByDescending(a => a.Open)
                     .ThenBy(a => a.Agent.DisplayName, StringComparer.Ordinal)
                     .Take(MaxAgents)],
                 now);
         }, cancellationToken);
+    }
+}
+
+/// <summary>A target together with when it was met or missed. Neither, while its time is still running.</summary>
+internal sealed class DecidedTarget
+{
+    public Guid TicketId { get; init; }
+
+    public SlaKind Kind { get; init; }
+
+    /// <summary>When it was completed, if that was in time.</summary>
+    public DateTimeOffset? MetAt { get; init; }
+
+    /// <summary>The deadline that passed first.</summary>
+    public DateTimeOffset? MissedAt { get; init; }
+}
+
+internal static class SlaDecisions
+{
+    public static IQueryable<DecidedTarget> DecidedTargets(this IApplicationDbContext db, DateTimeOffset now) =>
+        db.SlaTracking.Select(s => new DecidedTarget
+        {
+            TicketId = s.TicketId,
+            Kind = s.Kind,
+            MetAt = s.BreachedAt == null ? s.CompletedAt : null,
+            MissedAt = s.BreachedAt != null || (s.CompletedAt == null && s.DueAt <= now) ? s.DueAt : null,
+        });
+}
+
+/// <summary>The numbers of each agent for the dashboard and the report, so that the two cannot disagree.</summary>
+internal static class AgentNumbers
+{
+    public static async Task<List<AgentPerformance>> ReadAgentsAsync(
+        this IApplicationDbContext db, TicketViewer viewer, DashboardPeriod period, CancellationToken cancellationToken)
+    {
+        var tickets = db.Tickets.HandledBy(viewer);
+
+        var resolved = await (
+            from ticket in tickets.ResolvedWithin(period.Start, period.End)
+            from assignment in db.TicketAssignments.Where(a =>
+                a.TicketId == ticket.Id
+                && a.StartedAt <= ticket.ResolvedAt
+                && (a.EndedAt == null || a.EndedAt > ticket.ResolvedAt))
+            group new { ticket.CreatedAt, ticket.ResolvedAt } by assignment.AssigneeId into owned
+            select new
+            {
+                AgentId = owned.Key,
+                Count = owned.Count(),
+                Minutes = owned.Average(t => (t.ResolvedAt!.Value - t.CreatedAt).TotalMinutes),
+            }).ToDictionaryAsync(g => g.AgentId, cancellationToken);
+        var open = await tickets
+            .Unfinished()
+            .Where(t => t.AssigneeId != null)
+            .GroupBy(t => t.AssigneeId!.Value)
+            .Select(g => new { AgentId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.AgentId, g => g.Count, cancellationToken);
+
+        var ids = resolved.Keys.Union(open.Keys).ToArray();
+        var people = await db.Users
+            .Where(u => ids.Contains(u.Id))
+            .Select(u => new PersonReference(u.Id, u.DisplayName))
+            .ToListAsync(cancellationToken);
+
+        return people.ConvertAll(person =>
+        {
+            var done = resolved.GetValueOrDefault(person.Id);
+            return new AgentPerformance(person, done?.Count ?? 0, done?.Minutes, open.GetValueOrDefault(person.Id));
+        });
     }
 }

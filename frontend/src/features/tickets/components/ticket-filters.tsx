@@ -2,16 +2,19 @@ import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { SlidersHorizontalIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
+import { FilterChip } from '@/components/filter-chip';
+import { FilterMenu, type FilterOption } from '@/components/filter-menu';
+import { SearchBox } from '@/components/search-box';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/features/auth/current-user';
 import { directoryQueries } from '@/features/directory/queries/directory.options';
 import { formatDays } from '@/lib/format';
-import { hasFilters, type ListFilter, type ListSearch } from '../list-search';
+import { hasFilters, type ListFilter, type ListSearch, toApiQuery } from '../list-search';
+import { ticketQueries } from '../queries/ticket.options';
 import { slaStates, ticketPriorities, ticketStatuses } from '../schemas/ticket.schemas';
 import { slaStateLabels } from '../sla';
-import { FilterMenu, type FilterOption } from './filter-menu';
-import { SearchBox } from './search-box';
+import { useListSearch } from '../use-list-search';
 import { PriorityMark, TicketStatusBadge } from './ticket-badges';
 
 const statusOptions = ticketStatuses.map((status) => ({
@@ -70,6 +73,9 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
     <div className="flex flex-wrap items-center gap-2">
       <SearchBox
         value={search.search}
+        label="Search tickets"
+        placeholder="Search words or NEX-000128"
+        maxLength={200}
         onSearch={(text) => {
           onChange({ search: text }, { replace: true });
         }}
@@ -159,6 +165,14 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
           onChange({ resolvedFrom: '', resolvedTo: '' });
         }}
       />
+      {search.requester && (
+        <RequesterFilter
+          id={search.requester}
+          onRemove={() => {
+            onChange({ requester: '' });
+          }}
+        />
+      )}
       {hasFilters(search) && (
         <Button
           variant="ghost"
@@ -173,6 +187,7 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
               createdTo: '',
               resolvedFrom: '',
               resolvedTo: '',
+              requester: '',
               status: [],
               priority: [],
               departmentId: [],
@@ -209,17 +224,14 @@ function DayFilter({
   const days =
     from && to ? formatDays(from, to) : from ? `from ${formatDays(from)}` : `until ${formatDays(to)}`;
 
-  return (
-    <span className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/50 bg-accent pl-3 text-sm">
-      {label} {days}
-      <button
-        type="button"
-        aria-label={`Remove filter: ${label} ${days}`}
-        className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={onRemove}
-      >
-        <XIcon aria-hidden className="size-3.5" />
-      </button>
-    </span>
-  );
+  return <FilterChip text={`${label} ${days}`} onRemove={onRemove} />;
+}
+
+/** Set by links from the list of requesters. Their name is on the tickets, when there are any. */
+function RequesterFilter({ id, onRemove }: { id: string; onRemove: () => void }) {
+  const [search] = useListSearch();
+  const { data } = useQuery(ticketQueries.list(toApiQuery(search)));
+  const name = data?.items.find(({ requester }) => requester.id === id)?.requester.displayName;
+
+  return <FilterChip text={name ? `Requested by ${name}` : 'Requested by one person'} onRemove={onRemove} />;
 }

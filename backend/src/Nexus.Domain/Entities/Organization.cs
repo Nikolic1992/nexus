@@ -22,22 +22,32 @@ public sealed class Organization : Entity, IAuditable
     /// <summary>IANA identifier. Business hours, days in filters and reports follow it.</summary>
     public string TimeZoneId { get; private set; } = null!;
 
+    /// <summary>Concurrency token, sent back by clients.</summary>
+    public int Version { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    public static Organization Create(string name, string slug, string timeZoneId)
+    public static Organization Create(string name, string slug, string timeZoneId) => new()
     {
-        if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var zone) || !zone.HasIanaId)
-        {
-            throw new DomainException("organization.invalid_time_zone", $"'{timeZoneId}' is not a known IANA time zone.");
-        }
+        Name = Guard.Text(name, NameMaxLength, "organization.invalid_name", "Organisation name"),
+        Slug = Guard.Text(slug, SlugMaxLength, "organization.invalid_slug", "Organisation slug").ToLowerInvariant(),
+        TimeZoneId = KnownTimeZone(timeZoneId),
+        Version = 1,
+    };
 
-        return new Organization
-        {
-            Name = Guard.Text(name, NameMaxLength, "organization.invalid_name", "Organisation name"),
-            Slug = Guard.Text(slug, SlugMaxLength, "organization.invalid_slug", "Organisation slug").ToLowerInvariant(),
-            TimeZoneId = timeZoneId,
-        };
+    /// <summary>Moves the working hours of every open ticket, so the caller has to bring the targets in line.</summary>
+    public void ChangeTimeZone(string timeZoneId)
+    {
+        TimeZoneId = KnownTimeZone(timeZoneId);
+        Version++;
     }
+
+    public static bool IsKnownTimeZone(string timeZoneId) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var zone) && zone.HasIanaId;
+
+    private static string KnownTimeZone(string timeZoneId) => IsKnownTimeZone(timeZoneId)
+        ? timeZoneId
+        : throw new DomainException("organization.invalid_time_zone", $"'{timeZoneId}' is not a known IANA time zone.");
 }

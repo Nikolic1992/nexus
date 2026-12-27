@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Nexus.Api.Authorization;
+using Nexus.Api.Filters;
+using Nexus.Application.Common;
 using Nexus.Application.Features.Directory;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
@@ -57,5 +59,15 @@ public sealed class DirectoryController : ControllerBase
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public Task<IReadOnlyList<RequesterReference>> SearchRequesters(
         [FromQuery] RequesterSearch query, [FromServices] SearchRequestersHandler handler, CancellationToken cancellationToken) =>
+        handler.HandleAsync(User.GetUserId(), query, cancellationToken);
+
+    /// <summary>Lists the people who asked the caller's departments for something, with the number of their tickets.</summary>
+    [HttpGet("customers")]
+    [HasPermission(Permissions.TicketsUpdate)]
+    [RejectUnknownQuery]
+    [ProducesResponseType<PagedResult<CustomerItem>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public Task<PagedResult<CustomerItem>> ListCustomers(
+        [FromQuery] CustomerQuery query, [FromServices] ListCustomersHandler handler, CancellationToken cancellationToken) =>
         handler.HandleAsync(User.GetUserId(), query, cancellationToken);
 }

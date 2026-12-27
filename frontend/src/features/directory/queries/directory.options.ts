@@ -1,8 +1,10 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import {
   type AssigneeScope,
+  type CustomerListQuery,
   fetchAssignees,
   fetchCategories,
+  fetchCustomers,
   fetchDepartments,
   fetchRequesters,
   fetchTags,
@@ -37,6 +39,12 @@ export const directoryQueries = {
     queryOptions({
       queryKey: directoryKeys.assignees(scope),
       queryFn: ({ signal }) => fetchAssignees(scope, signal),
+    }),
+  customers: (query: CustomerListQuery) =>
+    queryOptions({
+      queryKey: directoryKeys.customers(query),
+      queryFn: ({ signal }) => fetchCustomers(query, signal),
+      placeholderData: keepPreviousData,
     }),
   /** The server answers from two characters on. */
   requesters: (search: string) =>

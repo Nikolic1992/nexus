@@ -21,6 +21,9 @@ public sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     /// <summary>Users are deactivated rather than deleted because tickets and audit records refer to them.</summary>
     public bool IsActive { get; private set; }
 
+    /// <summary>Raised when an administrator changes the role or the state. Signing in or renaming leaves it alone.</summary>
+    public int Version { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -34,7 +37,15 @@ public sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
         Email = email.Trim(),
         DisplayName = displayName.Trim(),
         IsActive = true,
+        Version = 1,
     };
 
     public void Rename(string displayName) => DisplayName = displayName.Trim();
+
+    /// <summary>For the use case that also ends the sessions, changes the role and releases the tickets.</summary>
+    internal void Administer(bool isActive)
+    {
+        IsActive = isActive;
+        Version++;
+    }
 }

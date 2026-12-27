@@ -149,7 +149,13 @@ public sealed record AssignTicketRequest(
 
 public sealed record ChangeTicketStatusRequest(int Version, TicketStatus Status);
 
-public sealed record AddCommentRequest(string Body, bool IsInternal = false);
+/// <param name="Mentions">
+/// Colleagues to tell about an internal note. They need to work in the ticket's department.
+/// </param>
+public sealed record AddCommentRequest(string Body, bool IsInternal = false, IReadOnlyList<Guid>? Mentions = null)
+{
+    public const int MaxMentions = 20;
+}
 
 /// <param name="Number">For example "NEX-000128".</param>
 public sealed record AddRelatedTicketRequest(string Number);

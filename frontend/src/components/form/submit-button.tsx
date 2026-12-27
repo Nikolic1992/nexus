@@ -16,14 +16,14 @@ type SubmitButtonProps = Omit<
  * message, which would move this button away from under the pointer and lose the click. Pressing Enter in a
  * field also clicks this button, with a detail of 0, and must leave the focus in the field.
  */
-export function SubmitButton({ label, pendingLabel, ...props }: SubmitButtonProps) {
+export function SubmitButton({ label, pendingLabel, disabled, ...props }: SubmitButtonProps) {
   const form = useFormContext();
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
 
   return (
     <Button
       type="submit"
-      disabled={isSubmitting}
+      disabled={isSubmitting || disabled}
       onMouseDown={(event) => {
         event.preventDefault();
       }}

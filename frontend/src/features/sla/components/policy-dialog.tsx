@@ -12,7 +12,7 @@ import { slaKinds, ticketPriorities } from '@/features/tickets/schemas/ticket.sc
 import { slaKindLabels } from '@/features/tickets/sla';
 import { triggerLabels } from '../labels';
 import { deletePolicyOptions, savePolicyOptions } from '../mutations/sla.mutations';
-import { optionsWith } from '../options';
+import { optionsWith } from '@/components/managed/options-with';
 import { slaQueries } from '../queries/sla.options';
 import {
   MAX_ESCALATIONS,
@@ -22,11 +22,11 @@ import {
   toPolicyForm,
 } from '../schemas/sla-form.schemas';
 import { escalationTriggers, type SlaPolicy } from '../schemas/sla.schemas';
-import { useVersionedSave } from '../use-versioned-save';
+import { useVersionedSave } from '@/components/managed/use-versioned-save';
 import { WORKING_TIME_HINT } from '../working-time';
-import { ConflictNotice } from './conflict-notice';
-import { EditorFooter } from './editor-footer';
-import { GroupError } from './group-error';
+import { ConflictNotice } from '@/components/managed/conflict-notice';
+import { EditorFooter } from '@/components/managed/editor-footer';
+import { GroupError } from '@/components/managed/group-error';
 
 interface PolicyDialogProps {
   /** Undefined for a new policy. */

@@ -278,18 +278,3 @@ public sealed class BusinessHoursHandler(
             h.UpdatedAt))];
     }
 }
-
-internal static class VersionCheck
-{
-    /// <summary>
-    /// Refuses a change that was based on an older version. Two that both pass are told apart by the
-    /// concurrency token when they save.
-    /// </summary>
-    public static void Ensure(int current, int sent)
-    {
-        if (current != sent)
-        {
-            throw new DbUpdateConcurrencyException($"Version {sent} was sent, but the record is at {current}.");
-        }
-    }
-}

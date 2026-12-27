@@ -128,6 +128,126 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
               },
             },
             {
+              path: 'notifications',
+              lazy: async () => {
+                const { NotificationsPage } =
+                  await import('@/features/notifications/pages/notifications-page');
+                return { Component: NotificationsPage };
+              },
+            },
+            {
+              element: <RequirePermission permission="tickets.update" />,
+              children: [
+                {
+                  path: 'customers',
+                  lazy: async () => {
+                    const { CustomersPage } = await import('@/features/directory/pages/customers-page');
+                    return { Component: CustomersPage };
+                  },
+                },
+                {
+                  path: 'teams',
+                  lazy: async () => {
+                    const { TeamsPage } = await import('@/features/administration/pages/teams-page');
+                    return { Component: TeamsPage };
+                  },
+                },
+                {
+                  path: 'departments',
+                  lazy: async () => {
+                    const { DepartmentsPage } =
+                      await import('@/features/administration/pages/departments-page');
+                    return { Component: DepartmentsPage };
+                  },
+                },
+              ],
+            },
+            {
+              element: <RequirePermission permission="reports.read" />,
+              children: [
+                {
+                  path: 'reports',
+                  lazy: async () => {
+                    const { ReportsPage } = await import('@/features/reports/pages/reports-page');
+                    return { Component: ReportsPage };
+                  },
+                },
+              ],
+            },
+            {
+              path: 'admin',
+              element: <RequirePermission permission="users.manage" />,
+              children: [
+                {
+                  path: 'users',
+                  lazy: async () => {
+                    const { UsersPage } = await import('@/features/administration/pages/users-page');
+                    return { Component: UsersPage };
+                  },
+                },
+                {
+                  path: 'roles',
+                  lazy: async () => {
+                    const { RolesPage } = await import('@/features/administration/pages/roles-page');
+                    return { Component: RolesPage };
+                  },
+                },
+              ],
+            },
+            {
+              path: 'admin',
+              element: <RequirePermission permission="departments.manage" />,
+              children: [
+                {
+                  path: 'categories',
+                  lazy: async () => {
+                    const { CategoriesPage } =
+                      await import('@/features/administration/pages/categories-page');
+                    return { Component: CategoriesPage };
+                  },
+                },
+              ],
+            },
+            {
+              path: 'admin',
+              element: <RequirePermission permission="settings.manage" />,
+              children: [
+                {
+                  path: 'settings',
+                  lazy: async () => {
+                    const { SettingsPage } = await import('@/features/administration/pages/settings-page');
+                    return { Component: SettingsPage };
+                  },
+                },
+              ],
+            },
+            {
+              path: 'admin',
+              element: <RequirePermission permission="audit.read" />,
+              children: [
+                {
+                  path: 'audit-log',
+                  lazy: async () => {
+                    const { AuditLogPage } = await import('@/features/operations/pages/audit-log-page');
+                    return { Component: AuditLogPage };
+                  },
+                },
+              ],
+            },
+            {
+              path: 'admin',
+              element: <RequirePermission permission="operations.manage" />,
+              children: [
+                {
+                  path: 'failed-work',
+                  lazy: async () => {
+                    const { FailedWorkPage } = await import('@/features/operations/pages/failed-work-page');
+                    return { Component: FailedWorkPage };
+                  },
+                },
+              ],
+            },
+            {
               path: 'admin',
               element: <RequirePermission permission="sla.manage" />,
               children: [

@@ -8,7 +8,20 @@ const PAUSE_MS = 300;
  * Searches once typing pauses. The input keeps its own text, so a slow navigation can never overwrite
  * what is being typed; it follows the address only when that changes for another reason, such as Back.
  */
-export function SearchBox({ value, onSearch }: { value: string; onSearch: (text: string) => void }) {
+export function SearchBox({
+  value,
+  label,
+  placeholder,
+  maxLength = 100,
+  onSearch,
+}: {
+  value: string;
+  label: string;
+  placeholder: string;
+  /** What the server accepts. */
+  maxLength?: number;
+  onSearch: (text: string) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const sent = useRef(value);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -45,9 +58,9 @@ export function SearchBox({ value, onSearch }: { value: string; onSearch: (text:
       <Input
         ref={input}
         type="search"
-        aria-label="Search tickets"
-        placeholder="Search words or NEX-000128"
-        maxLength={200}
+        aria-label={label}
+        placeholder={placeholder}
+        maxLength={maxLength}
         defaultValue={value}
         className="h-8 pl-8"
         onChange={(event) => {

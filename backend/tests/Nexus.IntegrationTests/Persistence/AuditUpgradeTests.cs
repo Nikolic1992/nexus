@@ -40,15 +40,15 @@ public sealed class AuditUpgradeTests
                 """,
                 Cancellation);
         });
-        using var world = await TicketWorld.CreateAsync(factory);
-        var admin = await world.AddAsync(Roles.Admin);
+        var (organizationId, departmentId, admin) = await OldDatabase.AddPersonAsync(factory, Roles.Admin);
+        using var browser = admin.Browser;
         var (ticketId, historyId, eventId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await factory.WithDbAsync(async db =>
         {
             await db.Database.ExecuteSqlAsync(
                 $"""
                 INSERT INTO nexus.tickets (id, organization_id, subject, description, status, priority, requester_id, department_id, version, created_at, updated_at)
-                VALUES ({ticketId}, {world.Organization.Id}, 'Old', 'x', 'Open', 'High', {admin.Id}, {world.It.Id}, 3, now() - interval '2 days', now() - interval '1 day')
+                VALUES ({ticketId}, {organizationId}, 'Old', 'x', 'Open', 'High', {admin.Id}, {departmentId}, 3, now() - interval '2 days', now() - interval '1 day')
                 """,
                 Cancellation);
             await db.Database.ExecuteSqlAsync(
@@ -79,7 +79,6 @@ public sealed class AuditUpgradeTests
             return true;
         });
 
-        // Signed in before the upgrade; the permissions are read again within a minute.
         await admin.Browser.LoginAsync(admin.Email);
         await factory.DeliverAsync();
         var entry = Assert.Single((await admin.Browser.GetAsync<PagedResult<AuditLogItem>>("/api/v1/admin/audit-log")).Items);

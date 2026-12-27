@@ -2,22 +2,21 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { ChartLineIcon, TableIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { DashboardTrends } from '../schemas/dashboard.schemas';
 import { Panel, PanelBody, PanelEmpty } from './panel';
 
-interface ChartPanelProps {
+interface ChartPanelProps<TData> {
   title: string;
-  describe: (trends: DashboardTrends) => string;
-  query: UseQueryResult<DashboardTrends>;
-  isEmpty: (trends: DashboardTrends) => boolean;
+  describe: (data: TData) => string;
+  query: UseQueryResult<TData>;
+  isEmpty: (data: TData) => boolean;
   emptyText: string;
-  chart: (trends: DashboardTrends) => ReactNode;
-  table: (trends: DashboardTrends) => ReactNode;
+  chart: (data: TData) => ReactNode;
+  table: (data: TData) => ReactNode;
   className?: string;
 }
 
 /** A chart and the same numbers as a table, for reading them exactly or without seeing the chart. */
-export function ChartPanel({
+export function ChartPanel<TData>({
   title,
   describe,
   query,
@@ -26,7 +25,7 @@ export function ChartPanel({
   chart,
   table,
   className,
-}: ChartPanelProps) {
+}: ChartPanelProps<TData>) {
   const [showsTable, setShowsTable] = useState(false);
   const Icon = showsTable ? ChartLineIcon : TableIcon;
 
@@ -50,16 +49,23 @@ export function ChartPanel({
       }
     >
       <PanelBody query={query} loadingLabel={`Loading ${title}`}>
-        {(trends) =>
-          isEmpty(trends) ? (
+        {(data) =>
+          isEmpty(data) ? (
             <PanelEmpty>{emptyText}</PanelEmpty>
           ) : showsTable ? (
-            // The scroll area can be reached by keyboard through the links inside it.
             <div className="relative min-h-72 flex-1 border-t">
-              <div className="absolute inset-0 overflow-y-auto">{table(trends)}</div>
+              <div
+                role="group"
+                aria-label={`${title} as a table`}
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Or Safari cannot scroll it with the keyboard.
+                tabIndex={0}
+                className="absolute inset-0 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >
+                {table(data)}
+              </div>
             </div>
           ) : (
-            chart(trends)
+            chart(data)
           )
         }
       </PanelBody>
