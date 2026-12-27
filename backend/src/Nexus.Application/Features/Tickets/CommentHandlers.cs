@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
 using Nexus.Domain.Enums;
@@ -47,7 +48,11 @@ public sealed class ListCommentsHandler(IApplicationDbContext db, TicketViewerRe
 }
 
 public sealed class AddCommentHandler(
-    IApplicationDbContext db, IIdempotentExecutor idempotency, TicketViewerReader viewers, TimeProvider timeProvider)
+    IApplicationDbContext db,
+    IIdempotentExecutor idempotency,
+    TicketViewerReader viewers,
+    SlaTracker sla,
+    TimeProvider timeProvider)
 {
     public async Task<TicketCommentItem> HandleAsync(
         Guid userId, Guid ticketId, AddCommentRequest request, string? idempotencyKey, CancellationToken cancellationToken)
@@ -66,6 +71,12 @@ public sealed class AddCommentHandler(
             async ct =>
             {
                 var now = timeProvider.GetUtcNow();
+
+                if (!request.IsInternal)
+                {
+                    await sla.AnswerAsync(ticketId, userId, now, ct);
+                }
+
                 await db.TouchAsync(ticketId, request.IsInternal, now, ct);
 
                 var comment = TicketComment.Create(ticketId, userId, request.Body, request.IsInternal, now);
@@ -93,11 +104,11 @@ public sealed class ListHistoryHandler(IApplicationDbContext db, TicketViewerRea
         var history = db.TicketHistory.AsNoTracking().VisibleTo(db.Tickets, viewer).Where(h => h.TicketId == ticketId);
         var items = await (
             from entry in history
-            join actor in db.Users on entry.ActorId equals actor.Id
+            from actor in db.Users.Where(u => u.Id == entry.ActorId).DefaultIfEmpty()
             orderby entry.OccurredAt descending, entry.Id descending
             select new TicketHistoryItem(
                 entry.Id,
-                new PersonReference(actor.Id, actor.DisplayName),
+                actor == null ? null : new PersonReference(actor.Id, actor.DisplayName),
                 entry.Action,
                 entry.IsInternal,
                 entry.Changes,

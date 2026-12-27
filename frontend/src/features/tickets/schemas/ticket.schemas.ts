@@ -17,9 +17,31 @@ export const unfinishedStatuses = ticketStatuses.filter(
 );
 export const ticketPriorities = ['Critical', 'High', 'Medium', 'Low'] as const;
 
+/** Worst first. */
+export const slaStates = ['Breached', 'AtRisk', 'OnTrack', 'Paused'] as const;
+export const slaKinds = ['FirstResponse', 'Resolution'] as const;
+
 const statusSchema = z.enum(ticketStatuses);
 const prioritySchema = z.enum(ticketPriorities);
+const slaStateSchema = z.enum(slaStates);
+const slaKindSchema = z.enum(slaKinds);
 const referenceSchema = z.object({ id: z.string(), name: z.string() });
+
+const slaSchema = z.object({
+  state: slaStateSchema,
+  kind: slaKindSchema,
+  dueAt: z.string().nullable(),
+  /** Working time that is left while the clock is paused. */
+  remainingMinutes: z.number().nullable(),
+});
+
+const slaTargetSchema = slaSchema.extend({
+  /** Null once the target is completed. */
+  state: slaStateSchema.nullable(),
+  isMissed: z.boolean(),
+  targetMinutes: z.number(),
+  completedAt: z.string().nullable(),
+});
 
 export const ticketListItemSchema = z.object({
   id: z.string(),
@@ -32,6 +54,8 @@ export const ticketListItemSchema = z.object({
   requester: personSchema,
   assignee: personSchema.nullable(),
   dueAt: z.string().nullable(),
+  /** The target to look at first. Null without one, and for people who do not work on the ticket. */
+  sla: slaSchema.nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
   version: z.number(),
@@ -52,6 +76,8 @@ export const ticketDetailSchema = ticketListItemSchema.extend({
   description: z.string(),
   category: referenceSchema.nullable(),
   requester: requesterSchema,
+  /** Null for people who do not work on the ticket. */
+  sla: z.array(slaTargetSchema).nullable(),
   resolvedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
   tags: z.array(z.string()),
@@ -81,7 +107,8 @@ export const commentSchema = z.object({
 
 export const historyEntrySchema = z.object({
   id: z.string(),
-  actor: personSchema,
+  /** Null for what NEXUS did by itself. */
+  actor: personSchema.nullable(),
   // Plain text, so that an action added on the server does not break the whole list.
   action: z.string(),
   isInternal: z.boolean(),
@@ -133,6 +160,7 @@ export const criteriaSchema = z.strictObject({
   categoryId: manySchema,
   assignee: manySchema,
   tag: manySchema,
+  sla: z.array(slaStateSchema).default([]),
   requester: z.string().nullish(),
   watching: z.boolean().default(false),
   overdue: z.boolean().default(false),
@@ -162,6 +190,10 @@ export function pageOf<T extends z.ZodType>(item: T) {
 
 export type TicketStatus = z.infer<typeof statusSchema>;
 export type TicketPriority = z.infer<typeof prioritySchema>;
+export type SlaState = z.infer<typeof slaStateSchema>;
+export type SlaKind = z.infer<typeof slaKindSchema>;
+export type TicketSla = z.infer<typeof slaSchema>;
+export type SlaTarget = z.infer<typeof slaTargetSchema>;
 export type TicketListItem = z.infer<typeof ticketListItemSchema>;
 export type TicketDetail = z.infer<typeof ticketDetailSchema>;
 export type TicketAttachment = z.infer<typeof attachmentSchema>;

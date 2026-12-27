@@ -4,7 +4,7 @@
 
 NEXUS is an enterprise service management and ticketing platform for IT, HR, Finance, Operations and Customer Support teams.
 
-> **Status: Phase 5 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. SLA and notifications are not built yet. See the [roadmap](docs/roadmap.md).
+> **Status: Phase 6 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. Response and resolution targets run in business hours, with countdowns, escalation and workflow rules that administrators manage. Notifications are not built yet. See the [roadmap](docs/roadmap.md).
 
 ## Stack
 
@@ -54,7 +54,7 @@ npm run dev --prefix frontend
 | `agent@nexus.example` | Agent |
 | `requester@nexus.example` | Requester |
 
-The agent and the manager work in IT Support; the administrators see every department. `--seed` also adds a few colleagues in other departments and about 30 example tickets, once. It never adds demonstration data without a demo password.
+The agent and the manager work in IT Support; the administrators see every department. `--seed` also adds a few colleagues in other departments and about 30 example tickets, once. Office hours, two SLA policies and one workflow rule are added while there are none: critical IT tickets go to the IT Escalation team. It never adds demonstration data without a demo password.
 
 You can also register, which creates a Requester. Safari refuses the sign-in cookie on `http://localhost`; use Chrome, Edge or Firefox for local development.
 
@@ -110,6 +110,8 @@ The API refuses to start without these settings. Development reads them from .NE
 | `Seed__DemoPassword` | Creates the demonstration accounts. Leave it unset when hosting |
 | `ReverseProxy__TrustedAddresses__0` | Address of your reverse proxy. Without it, all users behind the proxy share one sign-in rate limit |
 | `RateLimiting__CredentialAttemptsPerMinute` | Password attempts per IP address, 30 by default |
+| `Automation__Enabled` | `false` keeps this instance from running workflow rules, escalations and breach detection. At least one instance has to |
+| `Automation__IntervalSeconds` | Pause between two passes of these jobs, 5 by default |
 
 Without `FileStorage:RootPath`, Development stores attachments in `%LOCALAPPDATA%\nexus-dev\attachments`. When hosting, the folder must survive restarts and be backed up ([ADR 0008](docs/adr/0008-attachment-storage.md)).
 

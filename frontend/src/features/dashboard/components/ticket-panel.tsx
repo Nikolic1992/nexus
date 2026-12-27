@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { SlaCountdown } from '@/features/tickets/components/sla-countdown';
 import { DueDate, PriorityMark, TicketStatusBadge } from '@/features/tickets/components/ticket-badges';
 import { type ListSearch, readListSearch, ticketListPath, toApiQuery } from '@/features/tickets/list-search';
 import { ticketQueries } from '@/features/tickets/queries/ticket.options';
 import type { TicketListItem } from '@/features/tickets/schemas/ticket.schemas';
+import { slaKindLabels } from '@/features/tickets/sla';
 import { Panel, PanelBody, PanelEmpty } from './panel';
 
 const SHOWN = 5;
@@ -15,10 +17,11 @@ interface TicketPanelProps {
   search: Partial<ListSearch>;
   emptyText: string;
   /** What is shown at the end of each line. */
-  detail: 'status' | 'assignee' | 'dueDate';
+  detail: 'status' | 'assignee' | 'dueDate' | 'sla';
+  className?: string;
 }
 
-export function TicketPanel({ title, description, search, emptyText, detail }: TicketPanelProps) {
+export function TicketPanel({ title, description, search, emptyText, detail, className }: TicketPanelProps) {
   const query = useQuery(
     ticketQueries.list(toApiQuery({ ...readListSearch(new URLSearchParams()), ...search, pageSize: SHOWN })),
   );
@@ -28,6 +31,7 @@ export function TicketPanel({ title, description, search, emptyText, detail }: T
     <Panel
       title={title}
       description={description}
+      className={className}
       action={
         total > 0 && (
           <Link
@@ -81,5 +85,17 @@ function Detail({ ticket, kind }: { ticket: TicketListItem; kind: TicketPanelPro
       return ticket.assignee?.displayName ?? 'Unassigned';
     case 'dueDate':
       return <DueDate dueAt={ticket.dueAt} status={ticket.status} />;
+    case 'sla':
+      return (
+        ticket.sla && (
+          <span className="flex min-w-0 items-center gap-3">
+            {/* The countdown says it as well, to those who cannot see this. */}
+            <span aria-hidden className="max-sm:hidden">
+              {slaKindLabels[ticket.sla.kind]}
+            </span>
+            <SlaCountdown sla={ticket.sla} withKind />
+          </span>
+        )
+      );
   }
 }

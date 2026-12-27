@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { RouteObject } from 'react-router';
 import type { RouteHandle } from '@/components/layout/breadcrumbs';
 import { AuthLayout } from '@/features/auth/components/auth-layout';
+import { RequirePermission } from '@/features/auth/components/require-permission';
 import { SignedInArea } from '@/features/auth/components/signed-in-area';
 import { requireGuest, requireUser } from '@/features/auth/route-guards';
 import { readPeriod } from '@/features/dashboard/period';
@@ -125,6 +126,33 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                 const { TicketPage } = await import('@/features/tickets/pages/ticket-page');
                 return { Component: TicketPage };
               },
+            },
+            {
+              path: 'admin',
+              element: <RequirePermission permission="sla.manage" />,
+              children: [
+                {
+                  path: 'sla-policies',
+                  lazy: async () => {
+                    const { SlaPoliciesPage } = await import('@/features/sla/pages/sla-policies-page');
+                    return { Component: SlaPoliciesPage };
+                  },
+                },
+                {
+                  path: 'business-hours',
+                  lazy: async () => {
+                    const { BusinessHoursPage } = await import('@/features/sla/pages/business-hours-page');
+                    return { Component: BusinessHoursPage };
+                  },
+                },
+                {
+                  path: 'workflow-rules',
+                  lazy: async () => {
+                    const { WorkflowRulesPage } = await import('@/features/sla/pages/workflow-rules-page');
+                    return { Component: WorkflowRulesPage };
+                  },
+                },
+              ],
             },
             {
               path: 'system/status',

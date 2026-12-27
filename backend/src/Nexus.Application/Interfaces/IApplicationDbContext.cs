@@ -45,6 +45,18 @@ public interface IApplicationDbContext
 
     DbSet<SavedView> SavedViews { get; }
 
+    DbSet<BusinessHours> BusinessHours { get; }
+
+    DbSet<SlaPolicy> SlaPolicies { get; }
+
+    DbSet<SlaTracking> SlaTracking { get; }
+
+    DbSet<WorkflowRule> WorkflowRules { get; }
+
+    DbSet<WorkflowExecution> WorkflowExecutions { get; }
+
+    DbSet<AutomationEvent> AutomationEvents { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 
     /// <summary>

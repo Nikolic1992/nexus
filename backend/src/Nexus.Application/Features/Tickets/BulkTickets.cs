@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
@@ -86,6 +87,7 @@ public sealed class BulkTicketsHandler(
     TicketViewerReader viewers,
     TicketFilter filter,
     TicketReferences references,
+    SlaTracker sla,
     TimeProvider timeProvider)
 {
     public async Task<BulkResult> HandleAsync(
@@ -224,6 +226,11 @@ public sealed class BulkTicketsHandler(
                 plan.Names!,
                 viewer.UserId,
                 now);
+        }
+
+        if (isChanged)
+        {
+            await sla.FollowAsync(ticket, now, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);

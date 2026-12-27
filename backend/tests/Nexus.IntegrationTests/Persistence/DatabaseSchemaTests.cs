@@ -38,7 +38,7 @@ public sealed class DatabaseSchemaTests(NexusApiFactory factory) : IAsyncDisposa
 
         await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(Cancellation);
 
-        Assert.Equal((5, 9, 17), before);
+        Assert.Equal((5, 10, 17), before);
         Assert.Equal(before, await CountSeededAsync());
     }
 

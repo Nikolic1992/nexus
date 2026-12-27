@@ -1,12 +1,12 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { ErrorState } from '@/components/error-state';
-import { Avatar } from '@/components/avatar';
 import { Timestamp } from '@/components/timestamp';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { displayValue, headlineOf } from '../activity-text';
+import { actorName, displayValue, headlineOf } from '../activity-text';
 import { ticketQueries } from '../queries/ticket.options';
 import type { HistoryEntry } from '../schemas/ticket.schemas';
+import { ActorAvatar } from './actor';
 import { InternalLabel } from './conversation';
 
 type Change = HistoryEntry['changes'][number];
@@ -24,6 +24,11 @@ const fieldLabels: Record<string, string> = {
   assignee: 'Assignee',
   attachment: 'File',
   relatedTicket: 'Ticket',
+  rule: 'Rule',
+  target: 'Target',
+  trigger: 'Because',
+  deadline: 'Deadline',
+  reason: 'Reason',
 };
 
 /** Everything that happened to the ticket, newest first. */
@@ -51,11 +56,11 @@ export function Activity({ ticketId }: { ticketId: string }) {
           .flatMap((page) => page.items)
           .map((entry) => (
             <li key={entry.id} className="flex gap-3 px-4 py-3 text-sm">
-              <Avatar name={entry.actor.displayName} />
+              <ActorAvatar actor={entry.actor} />
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span>
-                    <span className="font-medium">{entry.actor.displayName}</span> {headlineOf(entry)}
+                    <span className="font-medium">{actorName(entry.actor)}</span> {headlineOf(entry)}
                   </span>
                   <Timestamp value={entry.occurredAt} className="text-muted-foreground" />
                   {entry.isInternal && <InternalLabel>Internal</InternalLabel>}

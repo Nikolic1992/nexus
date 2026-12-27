@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Nexus.Application.Features.Sla;
 using Nexus.Domain.Entities;
 using Nexus.Domain.Enums;
 
@@ -10,6 +11,7 @@ public sealed record PersonReference(Guid Id, string DisplayName);
 
 public sealed record RequesterReference(Guid Id, string DisplayName, string Email);
 
+/// <param name="Sla">Null for people who do not work on the ticket, and when no policy covers it.</param>
 /// <param name="Version">What a bulk change of selected tickets sends back.</param>
 public sealed record TicketListItem(
     Guid Id,
@@ -22,10 +24,12 @@ public sealed record TicketListItem(
     PersonReference Requester,
     PersonReference? Assignee,
     DateTimeOffset? DueAt,
+    TicketSla? Sla,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     int Version);
 
+/// <param name="Sla">The targets of the ticket. Null for people who do not work on it.</param>
 /// <param name="AllowedStatuses">Where the ticket can go next, reduced to what the caller may do.</param>
 public sealed record TicketDetail(
     Guid Id,
@@ -48,6 +52,7 @@ public sealed record TicketDetail(
     IReadOnlyList<string> Tags,
     IReadOnlyList<RelatedTicketItem> RelatedTickets,
     IReadOnlyList<TicketAttachmentItem> Attachments,
+    IReadOnlyList<SlaTargetItem>? Sla,
     bool IsWatching,
     IReadOnlyList<TicketStatus> AllowedStatuses,
     TicketAbilities Abilities);
@@ -70,9 +75,10 @@ public sealed record TicketAttachmentItem(
 public sealed record TicketCommentItem(
     Guid Id, PersonReference Author, string Body, bool IsInternal, DateTimeOffset CreatedAt);
 
+/// <param name="Actor">Null for what NEXUS did by itself.</param>
 public sealed record TicketHistoryItem(
     Guid Id,
-    PersonReference Actor,
+    PersonReference? Actor,
     TicketAction Action,
     bool IsInternal,
     IReadOnlyList<TicketChange> Changes,

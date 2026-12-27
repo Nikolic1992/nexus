@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { CurrentUser } from '@/features/auth/schemas/auth.schemas';
 import { breakdowns, dashboardRoutes, summary, trends } from '@/test/dashboard-data';
 import { problem, renderApp, testUser } from '@/test/render-app';
-import { agent, page, stubTicketApi } from '@/test/ticket-data';
+import { clock } from '@/test/sla-data';
+import { agent, listItem, page, stubTicketApi } from '@/test/ticket-data';
 
 const manager: CurrentUser = {
   ...agent,
@@ -49,6 +50,60 @@ describe('Overview', () => {
     // The route starts these requests and the page uses the same ones.
     expect(api.to('GET /dashboard/summary')).toHaveLength(1);
     expect(api.to('GET /dashboard/summary')[0]?.query.toString()).toBe('range=Last30Days');
+  });
+
+  it('measures the SLA: how much was kept, what is late now, and what comes next', async () => {
+    const api = stubTicketApi(
+      {
+        ...dashboardRoutes,
+        'GET /tickets': ({ query }) =>
+          page([listItem({ sla: query.get('sla') === 'Breached' ? clock(-180) : clock(80) })], 3),
+      },
+      manager,
+    );
+    renderApp('/');
+
+    const compliance = (await screen.findByText('SLA compliance')).closest('li');
+    await waitFor(() => {
+      expect(compliance).toHaveTextContent('84%42 of 50 targets met, 90% in the previous 30 days');
+    });
+    // No list shows exactly these tickets, so there is nothing to open.
+    expect(compliance?.querySelector('a')).toBeNull();
+    expect(screen.getByRole('link', { name: /^SLA breached\s?3/ })).toHaveAttribute(
+      'href',
+      '/tickets?sla=Breached',
+    );
+
+    const breaches = await panel('SLA breaches');
+    expect(await within(breaches).findByText(/late$/)).toBeInTheDocument();
+    expect(linkIn(breaches, /^View all 3/)).toHaveAttribute('href', '/tickets?sla=Breached&sort=slaDueAt');
+    expect(await within(await panel('Next SLA deadlines')).findByText('1 h 20 min left')).toBeInTheDocument();
+    expect(api.to('GET /tickets').map(({ query }) => query.toString())).toContain(
+      'page=1&pageSize=5&sort=slaDueAt&sla=AtRisk&sla=OnTrack',
+    );
+  });
+
+  it('does not round a missed target up to 100%, and invents no percentage without targets', async () => {
+    let current = { met: 999, missed: 1 };
+    stubTicketApi(
+      {
+        ...dashboardRoutes,
+        'GET /dashboard/summary': () =>
+          Response.json({ ...summary, slaCompliance: { current, previous: { met: 0, missed: 0 } } }),
+      },
+      manager,
+    );
+    const { queryClient } = renderApp('/');
+    const tile = (await screen.findByText('SLA compliance')).closest('li');
+    await waitFor(() => {
+      expect(tile).toHaveTextContent('99%999 of 1,000 targets met');
+    });
+
+    current = { met: 0, missed: 0 };
+    await queryClient.invalidateQueries();
+    await waitFor(() => {
+      expect(tile).toHaveTextContent('–No target was due');
+    });
   });
 
   it('splits the tickets of the period, with a link for every part', async () => {
@@ -159,7 +214,10 @@ describe('Overview', () => {
       expect(api.to('GET /dashboard/summary')).toHaveLength(2);
     });
     expect(router.state.location.search).toBe('?range=7d');
-    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
+    // The route asks for the figures before the page has been drawn again.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
+    });
     expect(screen.getByRole('link', { name: /^Open\s?25/ }).closest('[aria-busy=true]')).not.toBeNull();
 
     answer();
@@ -315,7 +373,13 @@ describe('Overview', () => {
   });
 
   it('shows a requester their own tickets, and asks for nothing about teams', async () => {
-    const api = stubTicketApi(dashboardRoutes, testUser);
+    const api = stubTicketApi(
+      {
+        ...dashboardRoutes,
+        'GET /dashboard/summary': () => Response.json({ ...summary, slaCompliance: null, slaBreached: null }),
+      },
+      testUser,
+    );
     renderApp('/');
 
     const mine = await panel('My open tickets');
@@ -324,6 +388,9 @@ describe('Overview', () => {
     for (const name of ['Assigned to me', 'Urgent tickets', 'Team workload', 'Agent performance']) {
       expect(screen.queryByRole('region', { name })).not.toBeInTheDocument();
     }
+    expect(await screen.findByRole('link', { name: /^Overdue/ })).toBeInTheDocument();
+    expect(screen.queryByText(/SLA/)).not.toBeInTheDocument();
+    expect(api.to('GET /tickets').filter(({ query }) => query.has('sla'))).toHaveLength(0);
     expect(api.to('GET /dashboard/workload')).toHaveLength(0);
     expect(api.to('GET /dashboard/performance')).toHaveLength(0);
   });

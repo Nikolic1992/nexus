@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Avatar } from '@/components/avatar';
 import { Timestamp } from '@/components/timestamp';
-import { summaryOf } from '@/features/tickets/activity-text';
+import { actorName, summaryOf } from '@/features/tickets/activity-text';
+import { ActorAvatar } from '@/features/tickets/components/actor';
 import { dashboardQueries } from '../queries/dashboard.options';
 import { Panel, PanelBody, PanelEmpty } from './panel';
 
@@ -17,10 +17,10 @@ export function ActivityPanel({ className }: { className?: string }) {
             <ol className="divide-y border-t">
               {entries.map((entry) => (
                 <li key={entry.id} className="flex gap-3 px-4 py-2 text-sm">
-                  <Avatar name={entry.actor.displayName} className="mt-0.5" />
+                  <ActorAvatar actor={entry.actor} className="mt-0.5" />
                   <div className="min-w-0 flex-1">
                     <p className="break-words">
-                      <span className="font-medium">{entry.actor.displayName}</span> {summaryOf(entry)}
+                      <span className="font-medium">{actorName(entry.actor)}</span> {summaryOf(entry)}
                     </p>
                     <p className="flex gap-2 text-xs text-muted-foreground">
                       <Link

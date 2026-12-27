@@ -35,6 +35,21 @@ export function formatDays(from: string, to: string = from): string {
   return `${format(first, isSameYear(first, last) ? 'd MMM' : 'd MMM yyyy')} – ${format(last, 'd MMM yyyy')}`;
 }
 
+/** Working time, which has no days, because a working day can have any length: "45 min" or "13 h 30 min". */
+export function formatWorkingTime(minutes: number): string {
+  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
+  return [hours > 0 && `${hours} h`, (rest > 0 || hours === 0) && `${rest} min`].filter(Boolean).join(' ');
+}
+
+/** The same for time on the wall clock, in milliseconds: "12 min", "3 h 5 min", "2 days 4 h". */
+export function formatTimeLeft(milliseconds: number): string {
+  const minutes = Math.floor(milliseconds / 60_000);
+  if (minutes < 48 * 60) return minutes === 0 ? '< 1 min' : formatWorkingTime(minutes);
+
+  const [days, hours] = [Math.floor(minutes / (24 * 60)), Math.floor((minutes % (24 * 60)) / 60)];
+  return days < 7 && hours > 0 ? `${days} days ${hours} h` : `${days} days`;
+}
+
 /** The unit in which a length of time is easiest to grasp. */
 export function durationUnit(minutes: number): { name: 'minutes' | 'hours' | 'days'; minutes: number } {
   if (minutes < 90) return { name: 'minutes', minutes: 1 };

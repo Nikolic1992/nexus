@@ -19,7 +19,7 @@ public sealed class Organization : Entity, IAuditable
 
     public string Slug { get; private set; } = null!;
 
-    /// <summary>IANA identifier. Business-hours calculations use it from Phase 6 onwards.</summary>
+    /// <summary>IANA identifier. Business hours, days in filters and reports follow it.</summary>
     public string TimeZoneId { get; private set; } = null!;
 
     public DateTimeOffset CreatedAt { get; private set; }

@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/render-app';
+import { clock } from '@/test/sla-data';
 import { listItem, page, stubTicketApi } from '@/test/ticket-data';
 
 const list = 'GET /tickets';
@@ -29,6 +30,7 @@ describe('Columns of the ticket list', () => {
       'Ticket',
       'Status',
       'Priority',
+      'SLA',
       'Requester',
       'Assignee',
       'Department',
@@ -42,9 +44,9 @@ describe('Columns of the ticket list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move Due up' }));
     await userEvent.keyboard('{Enter}');
 
-    const arranged = ['Ticket', 'Status', 'Priority', 'Due', 'Assignee', 'Department', 'Created', 'Updated'];
+    const arranged = 'Ticket Status Priority SLA Due Assignee Department Created Updated'.split(' ');
     expect(headings()).toEqual(arranged);
-    expect(screen.getByText('Due is now number 4 of 8.')).toBeInTheDocument();
+    expect(screen.getByText('Due is now number 5 of 9.')).toBeInTheDocument();
     expect(layout()).toMatchObject({ visibility: { requester: false, createdAt: true } });
   });
 
@@ -59,9 +61,11 @@ describe('Columns of the ticket list', () => {
     );
     await open();
 
+    // A column that is newer than the stored order takes the place it has by default.
     expect(headings()).toEqual([
       'Ticket',
       'Updated',
+      'SLA',
       'Priority',
       'Requester',
       'Assignee',
@@ -70,7 +74,7 @@ describe('Columns of the ticket list', () => {
     ]);
     await openMenu();
     await userEvent.click(screen.getByRole('button', { name: 'Reset columns' }));
-    expect(headings()).toHaveLength(8);
+    expect(headings()).toHaveLength(9);
     expect(layout()).toEqual({ visibility: {}, order: [], sizing: {} });
   });
 
@@ -78,7 +82,7 @@ describe('Columns of the ticket list', () => {
     localStorage.setItem('nexus.table.tickets', '{"visibility":7,"order":{},"sizing":{"status":-5}}');
     await open();
 
-    expect(headings()).toHaveLength(8);
+    expect(headings()).toHaveLength(9);
   });
 
   it('are resized with the keyboard and with the mouse', async () => {
@@ -122,5 +126,14 @@ describe('Columns of the ticket list', () => {
     expect(within(row).getByRole('checkbox', { name: 'Select NEX-000128' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Sort by' })).toHaveValue('-updatedAt');
     expect(screen.queryByRole('button', { name: 'Columns' })).not.toBeInTheDocument();
+  });
+
+  it('keep the countdown on a phone, with the target it belongs to', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(358);
+    stubTicketApi({ [list]: () => page([listItem({ sla: clock(80) })]) });
+    renderApp('/tickets');
+
+    const row = await screen.findByRole('row', { name: /Laptop/ });
+    expect(row).toHaveTextContent('On track, resolution:1 h 20 min left');
   });
 });

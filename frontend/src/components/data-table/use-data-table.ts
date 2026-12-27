@@ -32,6 +32,8 @@ interface DataTableOptions<TRow extends RowData> {
   sort?: string;
   onSortChange?: (sort: string) => void;
   selection?: RowSelection<TRow>;
+  /** Zero for small tables in dialogs, whose columns fit side by side in any width. */
+  compactBelow?: number;
 }
 
 export interface DataTableModel<TRow extends RowData> {
@@ -57,10 +59,11 @@ export function useDataTable<TRow extends RowData>({
   sort,
   onSortChange,
   selection,
+  compactBelow = COMPACT_BELOW,
 }: DataTableOptions<TRow>): DataTableModel<TRow> {
   const [layout, setLayout] = useColumnLayout(id);
   const [containerRef, width] = useElementWidth<HTMLDivElement>();
-  const isCompact = width !== undefined && width < COMPACT_BELOW;
+  const isCompact = width !== undefined && width < compactBelow;
 
   const named = columns.map((column) => {
     // Accessor columns take their id from the key, as the table itself does.

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
@@ -12,6 +13,7 @@ public sealed class CreateTicketHandler(
     TicketViewerReader viewers,
     TicketReferences references,
     TicketReader reader,
+    SlaTracker sla,
     TimeProvider timeProvider)
 {
     public async Task<TicketDetail> HandleAsync(
@@ -23,8 +25,10 @@ public sealed class CreateTicketHandler(
             new IdempotentRequest(userId, idempotencyKey, "tickets.create", request),
             async ct =>
             {
-                var ticket = await BuildAsync(viewer, request, ct);
+                var now = timeProvider.GetUtcNow();
+                var ticket = await BuildAsync(viewer, request, now, ct);
                 db.Tickets.Add(ticket);
+                await sla.FollowAsync(ticket, now, ct);
                 await db.SaveChangesAsync(ct);
                 return await reader.FindAsync(viewer, ticket.Id, ct)
                     ?? throw new InvalidOperationException("A new ticket is not visible to the person who created it.");
@@ -32,7 +36,8 @@ public sealed class CreateTicketHandler(
             cancellationToken);
     }
 
-    private async Task<Ticket> BuildAsync(TicketViewer viewer, CreateTicketRequest request, CancellationToken cancellationToken)
+    private async Task<Ticket> BuildAsync(
+        TicketViewer viewer, CreateTicketRequest request, DateTimeOffset now, CancellationToken cancellationToken)
     {
         RefuseTriage(viewer, request);
 
@@ -54,7 +59,7 @@ public sealed class CreateTicketHandler(
                 references.ResolveDueDate(request.DueAt),
                 await references.ResolveTagsAsync(viewer.OrganizationId, request.Tags, cancellationToken)),
             viewer.UserId,
-            timeProvider.GetUtcNow());
+            now);
     }
 
     /// <summary>

@@ -56,8 +56,8 @@ public sealed class TicketHistoryTests(NexusApiFactory factory)
                 TicketAction.RelatedTicketAdded, TicketAction.RelatedTicketRemoved,
             ],
             history.OrderBy(h => h.OccurredAt).ThenBy(h => h.Action == TicketAction.Edited).Select(h => h.Action));
-        Assert.Equal(requester.Id, history.Single(h => h.Action == TicketAction.Created).Actor.Id);
-        Assert.All(history.Where(h => h.Action != TicketAction.Created), h => Assert.Equal(agent.Id, h.Actor.Id));
+        Assert.Equal(requester.Id, history.Single(h => h.Action == TicketAction.Created).Actor?.Id);
+        Assert.All(history.Where(h => h.Action != TicketAction.Created), h => Assert.Equal(agent.Id, h.Actor?.Id));
         Assert.Equal([new TicketChange("priority", "Medium", "High")], ChangesOf(TicketAction.PriorityChanged));
         Assert.Equal(
             [

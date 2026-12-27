@@ -5,10 +5,12 @@ import { useFieldContext } from './form-context';
 export interface FieldProps {
   label: string;
   description?: string;
+  /** For fields whose name is written once for a whole row or column. It is still read out. */
+  isLabelHidden?: boolean;
 }
 
 /** Connects any control to its form field, its label and the message below it. */
-export function useFieldFrame({ label, description }: FieldProps) {
+export function useFieldFrame({ label, description, isLabelHidden = false }: FieldProps) {
   const field = useFieldContext<unknown>();
   const id = useId();
   const messages = field.state.meta.errors.map(toMessage).filter((message) => message !== undefined);
@@ -25,7 +27,7 @@ export function useFieldFrame({ label, description }: FieldProps) {
     },
     frame: (control: ReactNode) => (
       <div className="space-y-1.5">
-        <label htmlFor={id} className="block text-sm font-medium">
+        <label htmlFor={id} className={isLabelHidden ? 'sr-only' : 'block text-sm font-medium'}>
           {label}
         </label>
         {control}

@@ -6,7 +6,8 @@ using Nexus.Domain.Entities;
 namespace Nexus.Infrastructure.Messaging;
 
 /// <summary>What a ticket event carries. Consumers read the history entry itself, with its access rules.</summary>
-public sealed record TicketEvent(Guid TicketId, Guid HistoryId, Guid ActorId, bool IsInternal);
+/// <param name="ActorId">Null when NEXUS did it by itself.</param>
+public sealed record TicketEvent(Guid TicketId, Guid HistoryId, Guid? ActorId, bool IsInternal);
 
 /// <summary>
 /// Adds one outbox message for every new history entry, in the same save. No use case can forget to

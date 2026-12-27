@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDays, formatDuration } from './format';
+import { formatDays, formatDuration, formatTimeLeft, formatWorkingTime } from './format';
 
 describe('Formatting', () => {
   it('writes days as the calendar has them, wherever the reader is', () => {
@@ -20,5 +20,24 @@ describe('Formatting', () => {
     [30 * 24 * 60, '30 days'],
   ])('chooses a unit for %d minutes', (minutes, text) => {
     expect(formatDuration(minutes)).toBe(text);
+  });
+
+  it.each([
+    [0, '0 min'],
+    [60, '1 h'],
+    [2430, '40 h 30 min'],
+  ])('writes working time without days: %d minutes', (minutes, text) => {
+    expect(formatWorkingTime(minutes)).toBe(text);
+  });
+
+  it.each([
+    [0.9, '< 1 min'],
+    [185, '3 h 5 min'],
+    [48 * 60 - 1, '47 h 59 min'],
+    [48 * 60, '2 days'],
+    [52 * 60, '2 days 4 h'],
+    [9 * 24 * 60 + 300, '9 days'],
+  ])('gets less exact the longer a deadline is away: %d minutes', (minutes, text) => {
+    expect(formatTimeLeft(minutes * 60_000)).toBe(text);
   });
 });

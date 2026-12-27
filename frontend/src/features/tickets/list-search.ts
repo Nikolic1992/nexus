@@ -3,6 +3,7 @@ import { pageSizes } from '@/components/data-table/page-sizes';
 import {
   criteriaSchema,
   type SavedCriteria,
+  slaStates,
   ticketPriorities,
   type TicketQueue,
   ticketStatuses,
@@ -20,6 +21,7 @@ const sortFields = [
   'requester',
   'assignee',
   'dueAt',
+  'slaDueAt',
   'createdAt',
   'updatedAt',
 ];
@@ -33,6 +35,7 @@ export const listFilters = [
   'assignee',
   'categoryId',
   'tag',
+  'sla',
 ] as const;
 export type ListFilter = (typeof listFilters)[number];
 
@@ -61,6 +64,7 @@ export type ListSearch = Readonly<Record<ListFilter, readonly string[]>> & {
 const known: Partial<Record<ListFilter, readonly string[]>> = {
   status: ticketStatuses,
   priority: ticketPriorities,
+  sla: slaStates,
 };
 
 /** Reads the address. Anything unknown is dropped, so an old or mistyped link still opens a list. */
@@ -85,6 +89,7 @@ export function readListSearch(params: URLSearchParams): ListSearch {
     assignee: values('assignee'),
     categoryId: values('categoryId'),
     tag: values('tag'),
+    sla: values('sla'),
     createdFrom: day('createdFrom'),
     createdTo: day('createdTo'),
     resolvedFrom: day('resolvedFrom'),
@@ -159,6 +164,7 @@ export function toCriteria({ view, ...search }: ListSearch) {
     teamId: search.teamId,
     categoryId: search.categoryId,
     tag: search.tag,
+    sla: search.sla,
     assignee: view === 'mine' ? ['me'] : view === 'unassigned' ? ['none'] : search.assignee,
     requester: view === 'requested' ? 'me' : undefined,
     watching: view === 'watching' ? true : undefined,
@@ -198,6 +204,7 @@ export function fromSavedView(filter: SavedCriteria, sort: string | null): ListS
     teamId: filter.teamId,
     categoryId: filter.categoryId,
     tag: filter.tag,
+    sla: filter.sla,
     assignee: view === 'mine' || view === 'unassigned' ? [] : filter.assignee,
     overdue: filter.overdue,
     dueSoon: filter.dueSoon,

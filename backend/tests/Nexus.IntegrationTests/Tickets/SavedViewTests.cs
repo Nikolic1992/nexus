@@ -45,7 +45,7 @@ public sealed class SavedViewTests(NexusApiFactory factory)
               "search": "štampač \"x\"", "status": ["New", "PendingCustomer"], "priority": ["High"],
               "departmentId": ["{{world.It.Id}}"], "teamId": ["none", "{{world.Desk.Id}}"], "categoryId": ["{{world.Hardware.Id}}"],
               "assignee": ["me", "none", "{{admin.Id}}"], "requester": "me", "tag": ["vpn"],
-              "watching": true, "overdue": true, "dueSoon": true,
+              "watching": true, "overdue": true, "dueSoon": true, "sla": ["Breached", "AtRisk"],
               "createdFrom": "2026-01-02", "createdTo": "2026-02-03", "resolvedFrom": "2026-03-04", "resolvedTo": "2026-04-05"
             }
             """;

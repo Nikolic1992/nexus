@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
 using Nexus.Domain.Enums;
+using Nexus.Domain.Sla;
 
 namespace Nexus.Infrastructure.Persistence;
 
@@ -10,16 +12,18 @@ namespace Nexus.Infrastructure.Persistence;
 /// demonstration accounts, and each part only while the organisation has nothing of its kind, so it
 /// neither repeats itself nor mixes with real data.
 /// </summary>
-public sealed class DemoDataSeeder(NexusDbContext db, ITicketSql sql, TimeProvider timeProvider)
+public sealed class DemoDataSeeder(NexusDbContext db, ITicketSql sql, SlaTracker sla, TimeProvider timeProvider)
 {
     private static readonly (string Person, string Department, string Team)[] Memberships =
     [
         ("manager", "IT", "Service Desk"),
         ("manager", "IT", "Infrastructure"),
+        ("manager", "IT", DatabaseSeeder.EscalationTeam),
         ("manager", "OPS", "Facilities"),
         ("agent", "IT", "Service Desk"),
         ("tomas.novak", "IT", "Service Desk"),
         ("tomas.novak", "IT", "Infrastructure"),
+        ("tomas.novak", "IT", DatabaseSeeder.EscalationTeam),
         ("ingrid.solberg", "HR", "People Operations"),
         ("ingrid.solberg", "HR", "Recruiting"),
         ("leila.haddad", "FIN", "Accounts Payable"),
@@ -85,12 +89,13 @@ public sealed class DemoDataSeeder(NexusDbContext db, ITicketSql sql, TimeProvid
         }
 
         var now = timeProvider.GetUtcNow();
+        var rules = await sla.LoadRulesAsync(organizationId, cancellationToken);
         var ids = new List<Guid?>();
 
         foreach (var demo in DemoTickets.All)
         {
             ids.Add(directory.Department(demo.Department) is { } department
-                ? await SeedTicketAsync(organizationId, demo, department, directory, now, cancellationToken)
+                ? await SeedTicketAsync(organizationId, demo, department, directory, rules, now, cancellationToken)
                 : null);
         }
 
@@ -110,6 +115,7 @@ public sealed class DemoDataSeeder(NexusDbContext db, ITicketSql sql, TimeProvid
         DemoTicket demo,
         Department department,
         Directory directory,
+        SlaRules rules,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -134,13 +140,23 @@ public sealed class DemoDataSeeder(NexusDbContext db, ITicketSql sql, TimeProvid
 
         db.Tickets.Add(ticket);
         var updatedAt = openedAt;
+        var targets = new List<SlaTracking>();
+        var isAnswered = false;
+        Follow(ticket, rules, targets, isAnswered, openedAt);
 
         foreach (var step in demo.Steps)
         {
             var at = openedAt.AddHours(step.AfterHours);
             Apply(step, ticket, category?.Name, directory, at);
             updatedAt = step is Note ? updatedAt : at;
+            isAnswered |= step is Reply && step.By != demo.Requester;
+            Follow(ticket, rules, targets, isAnswered, at);
         }
+
+        // Settled here, or the background job would announce all of it as news.
+        Follow(ticket, rules, targets, isAnswered, now);
+        db.TicketHistory.AddRange(targets.Where(t => t.WarnIfClose(now)).Select(t => SlaTracker.WarningEntry(t, t.WarnAt!.Value)));
+        db.SlaTracking.AddRange(targets);
 
         // Saved one by one, so that numbers follow the order in which the tickets were opened.
         await db.SaveChangesAsync(cancellationToken);
@@ -150,11 +166,23 @@ public sealed class DemoDataSeeder(NexusDbContext db, ITicketSql sql, TimeProvid
                 update => update.SetProperty(t => t.CreatedAt, openedAt).SetProperty(t => t.UpdatedAt, updatedAt),
                 cancellationToken);
 
-        // These events are invented history. Delivering them would notify people about it.
+        // These events are invented history. Delivering them would notify people about it, and rules would
+        // change tickets that were dealt with long ago.
         var messages = db.ChangeTracker.Entries<OutboxMessage>().Select(e => e.Entity.Id).ToList();
         await db.OutboxMessages.Where(m => messages.Contains(m.Id)).ExecuteDeleteAsync(cancellationToken);
+        await db.AutomationEvents.Where(e => e.TicketId == ticket.Id).ExecuteDeleteAsync(cancellationToken);
         db.ChangeTracker.Clear();
         return ticket.Id;
+    }
+
+    /// <summary>Measures the ticket as it was at the time, and records what was missed when it was missed.</summary>
+    private void Follow(Ticket ticket, SlaRules rules, List<SlaTracking> targets, bool isAnswered, DateTimeOffset at)
+    {
+        var changes = rules.Follow(
+            new SlaSubject(ticket.Id, ticket.DepartmentId, ticket.Priority, ticket.Status, isAnswered), targets, at);
+        targets.RemoveAll(changes.Removed.Contains);
+        targets.AddRange(changes.Added);
+        db.TicketHistory.AddRange(changes.Missed.Select(t => SlaTracker.BreachEntry(t, t.BreachedAt!.Value)));
     }
 
     private void Apply(DemoStep step, Ticket ticket, string? category, Directory directory, DateTimeOffset at)

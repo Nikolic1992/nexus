@@ -62,6 +62,14 @@ function PeriodFigures({ period, summary }: { period: Period; summary: Dashboard
         note={summary && compare(summary.averageResolutionMinutes, before, formatDuration)}
         search={summary?.resolved.current ? resolved : undefined}
       />
+      {summary?.slaCompliance !== null && (
+        <Figure
+          label="SLA compliance"
+          value={summary && complianceOf(summary.slaCompliance.current)}
+          note={summary && complianceNote(summary.slaCompliance, before)}
+          search={undefined}
+        />
+      )}
     </Group>
   );
 }
@@ -88,6 +96,15 @@ function CurrentFigures({ summary }: { summary: DashboardSummary | undefined }) 
         search={{ overdue: true }}
         isAlarming={summary !== undefined && summary.overdue > 0}
       />
+      {summary?.slaBreached !== null && (
+        <Figure
+          label="SLA breached"
+          value={summary && formatCount(summary.slaBreached)}
+          note="Open and past an SLA deadline"
+          search={{ sla: ['Breached'] }}
+          isAlarming={summary !== undefined && summary.slaBreached > 0}
+        />
+      )}
     </Group>
   );
 }
@@ -100,7 +117,9 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
       <h2 id={id} className="px-4 pt-3 text-xs font-medium text-muted-foreground">
         {title}
       </h2>
-      <ul className="grid grid-cols-2 @lg:grid-cols-3">{children}</ul>
+      <ul className="grid grid-cols-2 has-[>:nth-child(3):last-child]:@lg:grid-cols-3 has-[>:nth-child(4)]:@xl:grid-cols-4 has-[>:nth-child(4)]:@4xl:grid-cols-2 has-[>:nth-child(4)]:@7xl:grid-cols-4">
+        {children}
+      </ul>
     </section>
   );
 }
@@ -129,7 +148,7 @@ function Figure({ label, value, note, search, isAlarming = false }: FigureProps)
   );
 
   return (
-    <li className="flex @max-lg:first:col-span-2">
+    <li className="flex @max-lg:first:not-nth-last-4:col-span-2">
       {search && value !== undefined ? (
         <Link
           to={ticketListPath(search)}
@@ -154,6 +173,23 @@ function compare(
   if (current === null) return `${show(previous)} ${before}`;
   if (current === previous) return `The same ${before}`;
   return `${current > previous ? 'Up' : 'Down'} from ${show(previous)} ${before}`;
+}
+
+type SlaCount = NonNullable<DashboardSummary['slaCompliance']>['current'];
+
+/** Rounded down, so that only a period without any miss is called 100%. */
+function complianceOf({ met, missed }: SlaCount): string {
+  return met + missed === 0 ? '–' : `${Math.floor((100 * met) / (met + missed))}%`;
+}
+
+function complianceNote(
+  { current, previous }: NonNullable<DashboardSummary['slaCompliance']>,
+  before: string,
+): string {
+  const total = current.met + current.missed;
+  const now =
+    total === 0 ? 'No target was due' : `${formatCount(current.met)} of ${formatCount(total)} targets met`;
+  return previous.met + previous.missed === 0 ? now : `${now}, ${complianceOf(previous)} ${before}`;
 }
 
 function formatCount(value: number): string {

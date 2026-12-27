@@ -95,7 +95,8 @@ Permissions are not stored in the JWT. They are read per request through a short
 | Someone changes a ticket during a bulk change | Each ticket carries the version the user saw. A mismatch leaves that ticket alone and is reported | |
 | A client retries a create | `Idempotency-Key` row inserted in the same transaction as the work | [0006](adr/0006-outbox-and-idempotency.md) |
 | A crash between save and notify | Transactional outbox: at-least-once delivery with idempotent consumers | [0006](adr/0006-outbox-and-idempotency.md) |
-| Two API instances run the same job | `FOR UPDATE SKIP LOCKED` when claiming; conditional updates when marking | [0006](adr/0006-outbox-and-idempotency.md) |
+| Two API instances run the same job | `FOR UPDATE SKIP LOCKED` when claiming; the work and the end of the claim are one transaction | [0009](adr/0009-sla-tracking-and-automation.md) |
+| A policy changes while tickets change | Advisory lock: shared for tickets, exclusive for policies and hours | [0009](adr/0009-sla-tracking-and-automation.md) |
 
 The ticket change, its history row and its outbox message always share one transaction. `Ticket` records its own history when a method changes it, and an interceptor adds one outbox message per new history entry.
 
@@ -106,7 +107,26 @@ The ticket change, its history row and its outbox message always share one trans
 1. Read the viewer: `viewers.GetAsync(userId)`.
 2. Inside `ExecuteInTransactionAsync`, call `db.LoadForChangeAsync(viewer, id)`, `viewer.Demand(permission, ticket.DepartmentId)` and `ticket.EnsureVersion(version)`, in that order.
 3. Change the ticket through a method of `Ticket`, which checks the rules, records history and raises `Version`.
-4. Save. For something that creates a record, run the whole operation through `IIdempotentExecutor` instead; it opens the transaction itself.
+4. If its status, priority or department can have changed, call `SlaTracker.FollowAsync(ticket, now)`.
+5. Save. For something that creates a record, run the whole operation through `IIdempotentExecutor` instead; it opens the transaction itself.
+
+## SLA and workflow rules
+
+[ADR 0009](adr/0009-sla-tracking-and-automation.md) explains the decisions, and [How the SLA is measured](dashboard-metrics.md#how-the-sla-is-measured) the rules.
+
+| Part | Job |
+| --- | --- |
+| `WorkingCalendar` (Domain) | Adds and measures working time. Pure: hours, holidays, zone and both moments are arguments. Gives up after five years without enough working time, and then there is no deadline |
+| `SlaRules`, `SlaTracking` (Domain) | Which policy applies, and what a change does to a target. Pure as well |
+| `SlaTracker` | Loads both and applies them in the transaction of the ticket or policy that changed |
+| `TicketAutomationInterceptor` | Queues an `automation_events` row when a person opens a ticket or changes its priority, department or category |
+| `SlaMonitor` | Marks approaching and missed deadlines, and queues escalations |
+| `AutomationRunner` | Takes one event at a time and runs rules or escalations |
+| `AutomationWorker` | Runs both every 5 seconds in every instance. Survives a database outage, logs it once, and stops with the host |
+
+To add a condition or an action to rules, extend `RuleFacts` or `WorkflowRuleTerms` and `AutomationRunner.ApplyAsync`. Changes must go through the methods of `Ticket` with a null actor, which keeps them from starting rules.
+
+Tests switch the worker off (`Automation:Enabled=false`) and call the jobs themselves. Tests that need the worker have a database of their own (`JobsDatabase`), because the jobs look at the whole database. A test host must be started before several threads use it: `WebApplicationFactory` otherwise starts one server for each thread and forgets all but one.
 
 ## Bulk changes
 
@@ -143,7 +163,7 @@ Tickets are never cached: they change constantly, and stale status misleads agen
 ## Dashboard
 
 - Every aggregate starts from `VisibleTo(viewer)`, or from `HandledBy(viewer)` where only departments count in which the viewer works. Conditions such as "overdue" live in `TicketConditions`, which the ticket list uses too.
-- `DashboardPeriod` turns a range into exact moments. `TimeZoneExtensions` in the domain handles midnight, skipped hours and repeated hours; the SLA calendar can build on it.
+- `DashboardPeriod` turns a range into exact moments. `TimeZoneExtensions` in the domain handles midnight, skipped hours and repeated hours; the SLA calendar uses it too.
 - Trends are one query: `width_bucket` assigns each ticket to a point through an array of boundaries. That handles days of 23 and 25 hours without any date arithmetic in SQL.
 - [What the dashboard counts](dashboard-metrics.md) defines the numbers. `DashboardNumbersTests` compares all of them with separate SQL and with the ticket list, for seven people and five periods.
 

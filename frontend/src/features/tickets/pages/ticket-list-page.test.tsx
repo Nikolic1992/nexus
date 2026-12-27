@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { problem, renderApp, testUser } from '@/test/render-app';
+import { clock } from '@/test/sla-data';
 import { listItem, page, stubTicketApi } from '@/test/ticket-data';
 
 const list = 'GET /tickets';
@@ -111,6 +112,48 @@ describe('Ticket list', () => {
     });
   });
 
+  it('says how much time each ticket has left, and leaves out tickets without a target', async () => {
+    stubTicketApi({
+      [list]: () =>
+        page([
+          listItem({ id: 'a', subject: 'Late', sla: clock(-180) }),
+          listItem({ id: 'b', subject: 'Close', sla: clock(25, { state: 'AtRisk', kind: 'FirstResponse' }) }),
+          listItem({ id: 'c', subject: 'Waiting', sla: clock(1, { state: 'Paused', dueAt: null }) }),
+          listItem({ id: 'd', subject: 'Unmeasured' }),
+        ]),
+    });
+    renderApp('/tickets');
+
+    expect(await screen.findByRole('row', { name: /^Select.*Late/ })).toHaveTextContent(
+      /Breached:.*late.*Resolution/,
+    );
+    expect(screen.getByRole('row', { name: /Close/ })).toHaveTextContent('At risk:25 min leftFirst response');
+    expect(screen.getByRole('row', { name: /Waiting/ })).toHaveTextContent('Paused:PausedResolution');
+    expect(screen.getByRole('row', { name: /Unmeasured/ })).not.toHaveTextContent('Resolution');
+  });
+
+  it('filters and sorts by the SLA', async () => {
+    const api = stubTicketApi({ [list]: () => page([listItem()]) });
+    const { router } = renderApp('/tickets');
+    await screen.findByRole('row', { name: /Laptop/ });
+
+    await userEvent.click(
+      within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name: 'SLA' }),
+    );
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Breached' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?sla=Breached');
+    });
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(
+      within(await screen.findByRole('columnheader', { name: 'SLA' })).getByRole('button', { name: 'SLA' }),
+    );
+
+    await waitFor(() => {
+      expect(api.to(list).at(-1)?.query.toString()).toBe('page=1&pageSize=25&sort=slaDueAt&sla=Breached');
+    });
+  });
+
   it('turns pages', async () => {
     stubTicketApi({ [list]: () => page([listItem()], 60) });
     const { router } = renderApp('/tickets?status=Open');
@@ -171,6 +214,7 @@ describe('Ticket list', () => {
     ]);
     expect(screen.queryByRole('button', { name: 'Unassigned' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Requester' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'SLA' })).not.toBeInTheDocument();
     expect(api.calls.map(({ path }) => path)).not.toContain('/assignees');
   });
 

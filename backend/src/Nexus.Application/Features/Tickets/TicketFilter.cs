@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Common;
 using Nexus.Domain.Entities;
@@ -83,6 +84,11 @@ public sealed class TicketFilter(IApplicationDbContext db, ITicketSql sql, TimeP
             tickets = tickets.Unfinished().Where(t => t.DueAt >= now && t.DueAt < now + DueSoonWindow);
         }
 
+        if (query.Sla.Length > 0)
+        {
+            tickets = tickets.InSlaState(db, viewer, query.Sla, timeProvider.GetUtcNow());
+        }
+
         tickets = tickets
             .CreatedWithin(StartOf(query.CreatedFrom, viewer), EndOf(query.CreatedTo, viewer))
             .ResolvedWithin(StartOf(query.ResolvedFrom, viewer), EndOf(query.ResolvedTo, viewer));
@@ -108,7 +114,10 @@ internal static class TicketConditions
     public static IQueryable<Ticket> Unfinished(this IQueryable<Ticket> tickets) =>
         tickets.Where(t => t.Status != TicketStatus.Resolved && t.Status != TicketStatus.Closed);
 
-    /// <summary>Whose due date has passed. Means something only for unfinished tickets.</summary>
+    /// <summary>
+    /// Whose due date has passed. Means something only for unfinished tickets. The due date is what somebody
+    /// entered for this ticket; the deadlines of the SLA targets are another matter (<see cref="SlaState"/>).
+    /// </summary>
     public static IQueryable<Ticket> Overdue(this IQueryable<Ticket> tickets, DateTimeOffset now) =>
         tickets.Where(t => t.DueAt < now);
 

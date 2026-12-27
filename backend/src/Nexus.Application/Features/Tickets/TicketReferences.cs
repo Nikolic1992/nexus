@@ -65,6 +65,47 @@ public sealed class TicketReferences(IApplicationDbContext db, ITicketSql sql, T
         return (new TicketPlacement(departmentId, teamId, assigneeId), new PlacementNames(department, team, assignee, null));
     }
 
+    /// <summary>
+    /// Why tickets of a department can no longer be given to this team or person, or null when they can. For
+    /// rules and escalations, which were checked when somebody wrote them and may have aged since.
+    /// </summary>
+    public async Task<string?> TeamProblemAsync(
+        Guid departmentId, Guid teamId, Guid? assigneeId, CancellationToken cancellationToken)
+    {
+        var team = await (
+            from candidate in db.Teams
+            join department in db.Departments on candidate.DepartmentId equals department.Id
+            where candidate.Id == teamId
+            select new
+            {
+                candidate.Name,
+                candidate.IsActive,
+                candidate.DepartmentId,
+                department.OrganizationId,
+                Department = department.Name,
+                IsDepartmentActive = department.IsActive,
+            }).SingleAsync(cancellationToken);
+
+        if (!team.IsActive || !team.IsDepartmentActive)
+        {
+            return $"The team \"{team.Name}\" is no longer active.";
+        }
+
+        if (team.DepartmentId != departmentId)
+        {
+            return $"The team \"{team.Name}\" belongs to {team.Department}, and the ticket does not.";
+        }
+
+        if (assigneeId is null || await AssignableUsers(team.OrganizationId, [departmentId], teamId)
+            .AnyAsync(u => u.Id == assigneeId, cancellationToken))
+        {
+            return null;
+        }
+
+        var person = await db.Users.Where(u => u.Id == assigneeId).Select(u => u.DisplayName).SingleAsync(cancellationToken);
+        return $"{person} can no longer be given tickets of the team \"{team.Name}\".";
+    }
+
     /// <summary>The names behind a ticket's current placement, whether or not they could still be chosen.</summary>
     public Task<PlacementNames> CurrentNamesAsync(Ticket ticket, CancellationToken cancellationToken) =>
         db.Departments

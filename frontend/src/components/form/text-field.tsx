@@ -6,10 +6,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { type FieldProps, useTextField } from './use-field';
 
 type TextFieldProps = FieldProps &
-  Pick<ComponentProps<'input'>, 'type' | 'autoComplete' | 'inputMode' | 'min' | 'max' | 'maxLength'>;
+  Pick<
+    ComponentProps<'input'>,
+    'type' | 'autoComplete' | 'inputMode' | 'min' | 'max' | 'maxLength' | 'placeholder'
+  >;
 
-export function TextField({ label, description, ...input }: TextFieldProps) {
-  const { inputProps, frame } = useTextField({ label, description });
+export function TextField({ label, description, isLabelHidden, ...input }: TextFieldProps) {
+  const { inputProps, frame } = useTextField({ label, description, isLabelHidden });
   return frame(<Input {...input} {...inputProps} />);
 }
 
@@ -27,11 +30,12 @@ export interface SelectOption {
 export function SelectField({
   label,
   description,
+  isLabelHidden,
   options,
   placeholder,
   disabled,
 }: FieldProps & { options: readonly SelectOption[]; placeholder?: string; disabled?: boolean }) {
-  const { inputProps, frame } = useTextField({ label, description });
+  const { inputProps, frame } = useTextField({ label, description, isLabelHidden });
 
   return frame(
     <NativeSelect disabled={disabled} {...inputProps}>

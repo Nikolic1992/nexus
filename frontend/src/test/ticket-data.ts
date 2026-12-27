@@ -33,6 +33,7 @@ export const ticket: TicketDetail = {
   requester: { id: 'req-1', displayName: 'Hannah Fischer', email: 'hannah@nexus.example' },
   assignee: null,
   dueAt: null,
+  sla: null,
   createdAt: '2027-01-04T08:00:00Z',
   updatedAt: '2027-01-04T09:00:00Z',
   resolvedAt: null,
@@ -53,7 +54,7 @@ export const asRequester: Partial<TicketDetail> = {
 };
 
 export function listItem(changes: Partial<TicketListItem> = {}): TicketListItem {
-  return { ...ticket, requester: { id: 'req-1', displayName: 'Hannah Fischer' }, ...changes };
+  return { ...ticket, requester: { id: 'req-1', displayName: 'Hannah Fischer' }, sla: null, ...changes };
 }
 
 export function comment(changes: Partial<TicketComment> = {}): TicketComment {

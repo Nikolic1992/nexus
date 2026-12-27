@@ -1,11 +1,14 @@
 import {
   ActivityIcon,
+  CalendarClockIcon,
+  GaugeIcon,
   InboxIcon,
   LayoutDashboardIcon,
   LayersIcon,
   type LucideIcon,
   SwatchBookIcon,
   TicketIcon,
+  WorkflowIcon,
 } from 'lucide-react';
 
 export interface NavigationItem {
@@ -31,11 +34,15 @@ const forStaff: NavigationItem[] = [
 
 const forRequesters: NavigationItem[] = [overview, { label: 'My tickets', to: '/tickets', icon: TicketIcon }];
 
-const others: NavigationSection[] = [
-  {
-    label: 'Administration',
-    items: [{ label: 'System status', to: '/system/status', icon: ActivityIcon }],
-  },
+const forSlaManagers: NavigationItem[] = [
+  { label: 'SLA policies', to: '/admin/sla-policies', icon: GaugeIcon },
+  { label: 'Business hours', to: '/admin/business-hours', icon: CalendarClockIcon },
+  { label: 'Workflow rules', to: '/admin/workflow-rules', icon: WorkflowIcon },
+];
+
+const systemStatus: NavigationItem = { label: 'System status', to: '/system/status', icon: ActivityIcon };
+
+const development: NavigationSection[] = [
   ...(import.meta.env.DEV
     ? [
         {
@@ -46,12 +53,16 @@ const others: NavigationSection[] = [
     : []),
 ];
 
-const staffNavigation: NavigationSection[] = [{ label: 'Support', items: forStaff }, ...others];
-const requesterNavigation: NavigationSection[] = [{ label: 'Support', items: forRequesters }, ...others];
-
 /** Each destination is added together with its page, so the sidebar never offers a dead end. */
 export function navigationFor(permissions: readonly string[]): NavigationSection[] {
-  return permissions.includes('tickets.update') ? staffNavigation : requesterNavigation;
+  return [
+    { label: 'Support', items: permissions.includes('tickets.update') ? forStaff : forRequesters },
+    {
+      label: 'Administration',
+      items: [...(permissions.includes('sla.manage') ? forSlaManagers : []), systemStatus],
+    },
+    ...development,
+  ];
 }
 
 /** Where somebody is. A view of a page is more specific than the page, so it wins. */

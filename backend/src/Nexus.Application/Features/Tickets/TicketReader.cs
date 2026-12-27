@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
@@ -8,7 +9,7 @@ using Nexus.Domain.Enums;
 namespace Nexus.Application.Features.Tickets;
 
 /// <summary>Builds the ticket workspace's data. Commands return the same shape after a change.</summary>
-public sealed class TicketReader(IApplicationDbContext db, TicketViewerReader viewers)
+public sealed class TicketReader(IApplicationDbContext db, TicketViewerReader viewers, TimeProvider timeProvider)
 {
     public async Task<TicketDetail> GetAsync(Guid userId, Guid ticketId, CancellationToken cancellationToken) =>
         await FindAsync(await viewers.GetAsync(userId, cancellationToken), ticketId, cancellationToken)
@@ -66,6 +67,7 @@ public sealed class TicketReader(IApplicationDbContext db, TicketViewerReader vi
             row.Tags,
             await RelatedAsync(viewer, ticketId, cancellationToken),
             await AttachmentsAsync(viewer, ticketId, cancellationToken),
+            viewer.WorksIn(t.DepartmentId) ? await SlaAsync(ticketId, cancellationToken) : null,
             row.IsWatching,
             [.. TicketStatusTransitions.From(t.Status).Where(status => viewer.MayMoveTo(status, t.DepartmentId))],
             new TicketAbilities(
@@ -88,6 +90,13 @@ public sealed class TicketReader(IApplicationDbContext db, TicketViewerReader vi
             .ToListAsync(cancellationToken);
 
         return [.. related.Select(t => new RelatedTicketItem(t.Id, TicketNumber.Format(t.Number), t.Subject, t.Status))];
+    }
+
+    private async Task<List<SlaTargetItem>> SlaAsync(Guid ticketId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var targets = await db.SlaTracking.AsNoTracking().Where(s => s.TicketId == ticketId).ToListAsync(cancellationToken);
+        return [.. targets.OrderBy(s => s.Kind).Select(s => SlaStates.ToItem(s, now))];
     }
 
     private Task<List<TicketAttachmentItem>> AttachmentsAsync(

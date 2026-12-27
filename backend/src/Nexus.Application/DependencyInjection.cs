@@ -1,9 +1,11 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Application.Features.Auth;
+using Nexus.Application.Features.Automation;
 using Nexus.Application.Features.Dashboard;
 using Nexus.Application.Features.Directory;
 using Nexus.Application.Features.SavedViews;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Features.Tickets;
 
 namespace Nexus.Application;
@@ -26,6 +28,7 @@ public static class DependencyInjection
         services.AddDirectory();
         services.AddDashboard();
         services.AddScoped<SavedViewHandler>();
+        services.AddSla();
 
         return services;
     }
@@ -73,5 +76,16 @@ public static class DependencyInjection
         services.AddScoped<DashboardPerformanceHandler>();
         services.AddScoped<DashboardWorkloadHandler>();
         services.AddScoped<DashboardActivityHandler>();
+    }
+
+    private static void AddSla(this IServiceCollection services)
+    {
+        services.AddScoped<SlaTracker>();
+        services.AddScoped<SlaMonitor>();
+        services.AddScoped<AutomationRunner>();
+
+        services.AddScoped<BusinessHoursHandler>();
+        services.AddScoped<SlaPolicyHandler>();
+        services.AddScoped<WorkflowRuleHandler>();
     }
 }

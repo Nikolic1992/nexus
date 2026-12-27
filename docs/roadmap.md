@@ -10,7 +10,7 @@
 | 3 ✅ | Tickets, **including version checks, idempotency, history and outbox writes** | Tests cover concurrent edits, duplicate creates and every status transition |
 | 4 ✅ | Dashboard | Every number matches a query over seeded data; users see only their scope |
 | 5 ✅ | Shared table, bulk actions, saved views, CSV | Export equals the filtered list, streams, and escapes formulas |
-| 6 | SLA and workflow engine | Tests cover weekends, holidays, daylight saving changes and pauses |
+| 6 ✅ | SLA and workflow engine | Tests cover weekends, holidays, daylight saving changes and pauses; two instances never do anything twice |
 | 7 | Outbox dispatcher hardening, caching, query tuning | Targets measured on 100,000 tickets |
 | 8 | Notifications and administration | A retried event never notifies twice |
 | 9 | Security, accessibility and performance review; CI | Checklist closed |
@@ -30,6 +30,8 @@
 | Saved views are required, but no entity is listed | `saved_view` table added |
 | `tickets.update` guards attachments, but requesters lack it | Anyone who may reply may attach ([ADR 0008](adr/0008-attachment-storage.md)) |
 | Agents see the tickets of their departments, but nothing links a user to a department | Team membership does ([ADR 0007](adr/0007-department-membership.md)) |
+| History entries need an actor, but rules and escalations have none | The actor is empty and shown as NEXUS ([ADR 0009](adr/0009-sla-tracking-and-automation.md)) |
+| Reminders, warnings and breaches are listed as notifications in the SLA section | Phase 6 writes the events, Phase 8 delivers them |
 | "Creating notifications" is listed as an idempotent request | Notifications come only from events, so a unique index on event and user does the job |
 
 ## Known limits of authentication
@@ -66,13 +68,25 @@
 | Saved views cannot be shared | The spec asks for views per user. The address of a list can be sent instead | When it is asked for |
 | The search in the top bar finds tickets only | There are no other lists yet | Phase 8 |
 
+## Known limits of SLA and workflow rules
+
+| Limit | Why | When it changes |
+| --- | --- | --- |
+| Nobody is told about a deadline or an escalation. It shows in lists, on the ticket and on the dashboard | The events are in the outbox, and notifications deliver them | Phase 8 |
+| An open page does not notice by itself that a rule has changed its ticket. Saving then gives the usual explained conflict | Pages update live with the notifications | Phase 8 |
+| A rule or breach is noticed up to 5 seconds late | The jobs poll. `Automation:IntervalSeconds` sets the pause | Not planned |
+| All business hours are in the time zone of the organisation | One organisation, one zone | When a department works in another |
+| Holidays are entered one by one for each set of hours | Calendars differ by country and company | An import, when someone needs it |
+| Rules look at priority, department and category only, and run when a ticket is opened or one of these changes | The spec excludes a visual editor. More conditions fit into the same tables | When someone needs them |
+| A failed event has no screen for trying again | It takes eight failures. The ticket and the log show it | Phase 7, with the outbox |
+| Changing a policy recalculates all open tickets in one transaction, and ticket changes wait meanwhile | A ticket must not be measured by half of a policy | Measured in Phase 7 |
+
 ## Known limits of the dashboard
 
 | Limit | Why | When it changes |
 | --- | --- | --- |
-| No SLA compliance or breaches. "Overdue" uses the due date someone entered | There are no SLA targets yet | Phase 6 |
 | The time to resolve is a mean, which one very old ticket can distort | EF Core cannot translate a median. The table shows how many tickets each average rests on | When the mean misleads someone |
-| It is calendar time, not working time | Business hours arrive with the SLA engine | Phase 6 |
+| It is calendar time, not working time | SLA compliance measures working time. The mean answers how long requesters waited | When someone needs both |
 | Figures can be up to two minutes old | One minute in the server's cache and one in the browser | Not planned |
 | Single hours are not links | The ticket list filters by day | When someone needs it |
 | Moving a ticket moves its past figures to the new department | Reports describe tickets as they are now | Phase 8 reports, if history is needed |

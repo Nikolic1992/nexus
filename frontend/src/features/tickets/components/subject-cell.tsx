@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { Timestamp } from '@/components/timestamp';
 import { isOverdue } from '../labels';
 import type { TicketListItem } from '../schemas/ticket.schemas';
+import { SlaCountdown } from './sla-countdown';
 import { DueDate, PriorityMark, TicketStatusBadge } from './ticket-badges';
 
 interface SubjectCellProps {
@@ -37,10 +38,11 @@ export function SubjectCell({ ticket, crowdedOut }: SubjectCellProps) {
           </span>
         )}
       </span>
-      {(isHere('status') || isHere('priority')) && (
+      {(isHere('status') || isHere('priority') || (isHere('slaDueAt') && ticket.sla)) && (
         <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           {isHere('status') && <TicketStatusBadge status={ticket.status} />}
           {isHere('priority') && <PriorityMark priority={ticket.priority} />}
+          {isHere('slaDueAt') && ticket.sla && <SlaCountdown sla={ticket.sla} withKind />}
           {isHere('assignee') && ticket.assignee && (
             <span className="text-muted-foreground">{ticket.assignee.displayName}</span>
           )}

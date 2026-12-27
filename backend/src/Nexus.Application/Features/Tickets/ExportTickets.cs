@@ -77,7 +77,7 @@ public sealed class ExportTicketsHandler(
 
     private TicketExport Export(TicketViewer viewer, IQueryable<Ticket> tickets, string? sort, string? search)
     {
-        var rows = tickets.WithNames(db).InOrder(sort, search).Select(r => new Row(
+        var rows = tickets.WithNames(db, viewer).InOrder(sort, search).Select(r => new Row(
             r.Ticket.Number,
             r.Ticket.Subject,
             r.Ticket.Status.ToString(),
@@ -88,7 +88,8 @@ public sealed class ExportTicketsHandler(
             r.Assignee == null ? null : r.Assignee.DisplayName,
             r.Ticket.DueAt,
             r.Ticket.CreatedAt,
-            r.Ticket.UpdatedAt));
+            r.Ticket.UpdatedAt,
+            r.SlaDueAt));
         var day = viewer.TimeZone.ToLocalDate(timeProvider.GetUtcNow());
 
         return new TicketExport(
@@ -109,13 +110,14 @@ public sealed class ExportTicketsHandler(
         buffer.Write(Encoding.UTF8.Preamble);
         Encoding.UTF8.GetBytes(Csv.Line(
             "Number", "Subject", "Status", "Priority", "Department", "Team", "Requester", "Assignee",
-            $"Due ({zone.Id})", $"Created ({zone.Id})", $"Updated ({zone.Id})"), buffer);
+            $"Due ({zone.Id})", $"Created ({zone.Id})", $"Updated ({zone.Id})", $"SLA deadline ({zone.Id})"), buffer);
 
         await foreach (var row in db.StreamAsync(rows, cancellationToken))
         {
             Encoding.UTF8.GetBytes(Csv.Line(
                 TicketNumber.Format(row.Number), row.Subject, Words(row.Status), row.Priority, row.Department, row.Team,
-                row.Requester, row.Assignee, Time(row.DueAt), Time(row.CreatedAt), Time(row.UpdatedAt)), buffer);
+                row.Requester, row.Assignee, Time(row.DueAt), Time(row.CreatedAt), Time(row.UpdatedAt),
+                Time(row.SlaDueAt)), buffer);
 
             if (buffer.WrittenCount >= BufferSize)
             {
@@ -143,5 +145,6 @@ public sealed class ExportTicketsHandler(
         string? Assignee,
         DateTimeOffset? DueAt,
         DateTimeOffset CreatedAt,
-        DateTimeOffset UpdatedAt);
+        DateTimeOffset UpdatedAt,
+        DateTimeOffset? SlaDueAt);
 }

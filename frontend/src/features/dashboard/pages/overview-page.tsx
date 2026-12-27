@@ -137,13 +137,33 @@ function CurrentWork({ isStaff }: { isStaff: boolean }) {
             />
           )}
           <TicketPanel
-            title="Upcoming deadlines"
+            title={isStaff ? 'Upcoming due dates' : 'Upcoming deadlines'}
             description="Due within the next seven days"
             search={{ dueSoon: true, sort: 'dueAt' }}
             emptyText="Nothing is due in the next seven days."
             detail="dueDate"
           />
         </div>
+        {isStaff && (
+          <>
+            <TicketPanel
+              title="SLA breaches"
+              description="Open and past a deadline, longest first"
+              search={{ sla: ['Breached'], sort: 'slaDueAt' }}
+              emptyText="No open ticket has missed its deadline."
+              detail="sla"
+              className="@4xl:col-span-3"
+            />
+            <TicketPanel
+              title="Next SLA deadlines"
+              description="First response or resolution, soonest first"
+              search={{ sla: ['AtRisk', 'OnTrack'], sort: 'slaDueAt' }}
+              emptyText="No SLA clock is running."
+              detail="sla"
+              className="@4xl:col-span-3"
+            />
+          </>
+        )}
         {isStaff && <WorkloadPanel className="@container @4xl:col-span-4 @4xl:self-start" />}
         <ActivityPanel className={isStaff ? '@4xl:col-span-2' : '@4xl:col-span-6'} />
       </div>

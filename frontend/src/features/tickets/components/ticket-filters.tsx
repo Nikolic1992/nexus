@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { SlidersHorizontalIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/features/auth/current-user';
 import { directoryQueries } from '@/features/directory/queries/directory.options';
 import { formatDays } from '@/lib/format';
 import { hasFilters, type ListFilter, type ListSearch } from '../list-search';
-import { ticketPriorities, ticketStatuses } from '../schemas/ticket.schemas';
+import { slaStates, ticketPriorities, ticketStatuses } from '../schemas/ticket.schemas';
+import { slaStateLabels } from '../sla';
 import { FilterMenu, type FilterOption } from './filter-menu';
 import { SearchBox } from './search-box';
 import { PriorityMark, TicketStatusBadge } from './ticket-badges';
@@ -19,6 +21,10 @@ const statusOptions = ticketStatuses.map((status) => ({
 const priorityOptions = ticketPriorities.map((priority) => ({
   value: priority,
   label: <PriorityMark priority={priority} />,
+}));
+const slaOptions = slaStates.map((state) => ({
+  value: state,
+  label: <StatusBadge tone={slaStateLabels[state].tone}>{slaStateLabels[state].label}</StatusBadge>,
 }));
 
 interface TicketFiltersProps {
@@ -110,9 +116,11 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
             'Tag',
             tags.map((tag) => ({ value: tag, label: tag })),
           )}
+        {(isStaff || search.sla.length > 0) && menu('sla', 'SLA', slaOptions)}
         <Button
           variant="outline"
           size="sm"
+          title="Past the due date that somebody entered"
           aria-pressed={search.overdue}
           className="font-normal aria-pressed:border-primary/50 aria-pressed:bg-accent"
           onClick={() => {
@@ -172,6 +180,7 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
               assignee: [],
               categoryId: [],
               tag: [],
+              sla: [],
             });
           }}
         >

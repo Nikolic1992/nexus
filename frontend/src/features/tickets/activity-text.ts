@@ -1,6 +1,7 @@
 import { formatDateTime } from '@/lib/format';
 import { statusLabels } from './labels';
-import { type HistoryEntry, ticketStatuses } from './schemas/ticket.schemas';
+import { type HistoryEntry, slaKinds, ticketStatuses } from './schemas/ticket.schemas';
+import { slaKindLabels } from './sla';
 
 const headlines: Record<string, string> = {
   Created: 'opened the ticket',
@@ -12,9 +13,25 @@ const headlines: Record<string, string> = {
   RelatedTicketAdded: 'linked a ticket',
   RelatedTicketRemoved: 'removed a link',
   Deleted: 'deleted the ticket',
+  SlaApproaching: 'noticed a deadline coming up',
+  SlaBreached: 'noticed a missed deadline',
+  Escalated: 'escalated the ticket',
+  RuleApplied: 'applied a workflow rule',
+  AutomationFailed: 'could not carry out an automation',
+};
+
+/** Why a ticket was escalated. */
+const triggers: Record<string, string> = {
+  Approaching: 'The deadline is close',
+  Breached: 'The deadline was missed',
 };
 
 type Event = Pick<HistoryEntry, 'action' | 'isInternal' | 'changes'>;
+
+/** Who did something. Without a person it was NEXUS itself: a rule, an escalation or a deadline. */
+export function actorName(actor: HistoryEntry['actor']): string {
+  return actor?.displayName ?? 'NEXUS';
+}
 
 /** What somebody did, to follow their name: "changed the status". The changes are shown separately. */
 export function headlineOf({ action, isInternal }: Event): string {
@@ -36,11 +53,20 @@ export function summaryOf(event: Event): string {
   if (assignee)
     return assignee.to === null ? 'removed the assignee' : `assigned the ticket to ${assignee.to}`;
 
+  const target = event.action === 'SlaBreached' && changed('target')?.to;
+  if (target) return `noticed a missed deadline: ${displayValue('target', target).toLowerCase()}`;
+
+  const rule = event.action === 'RuleApplied' && changed('rule')?.to;
+  if (rule) return `applied the rule “${rule}”`;
+
   return headlineOf(event);
 }
 
 export function displayValue(field: string, value: string): string {
-  if (field === 'dueAt') return formatDateTime(value);
+  if (field === 'dueAt' || field === 'deadline') return formatDateTime(value);
+  if (field === 'trigger') return triggers[value] ?? value;
+  const kind = field === 'target' && slaKinds.find((name) => name === value);
+  if (kind) return slaKindLabels[kind];
   const status = field === 'status' && ticketStatuses.find((name) => name === value);
   return status ? statusLabels[status].label : value;
 }

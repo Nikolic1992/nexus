@@ -1,4 +1,5 @@
 using Nexus.Application.Common;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
@@ -10,6 +11,7 @@ public sealed class UpdateTicketHandler(
     TicketViewerReader viewers,
     TicketReferences references,
     TicketReader reader,
+    SlaTracker sla,
     TimeProvider timeProvider)
 {
     public async Task<TicketDetail> HandleAsync(
@@ -24,6 +26,8 @@ public sealed class UpdateTicketHandler(
                 viewer.Demand(Permissions.TicketsUpdate, ticket.DepartmentId);
                 ticket.EnsureVersion(request.Version);
 
+                var now = timeProvider.GetUtcNow();
+                var priority = ticket.Priority;
                 var currentCategory = await references.CategoryNameAsync(ticket.CategoryId, ct);
                 var categoryChanges = request.HasCategoryId && request.CategoryId != ticket.CategoryId;
                 var dueDateChanges = request.HasDueAt && request.DueAt != ticket.DueAt;
@@ -43,7 +47,12 @@ public sealed class UpdateTicketHandler(
                             : await references.ResolveTagsAsync(ticket.OrganizationId, request.Tags, ct)),
                     currentCategory,
                     userId,
-                    timeProvider.GetUtcNow());
+                    now);
+
+                if (ticket.Priority != priority)
+                {
+                    await sla.FollowAsync(ticket, now, ct);
+                }
 
                 return await db.SaveChangesAsync(ct);
             },
@@ -58,6 +67,7 @@ public sealed class AssignTicketHandler(
     TicketViewerReader viewers,
     TicketReferences references,
     TicketReader reader,
+    SlaTracker sla,
     TimeProvider timeProvider)
 {
     /// <summary>Returns null when the ticket went to a department whose tickets the caller cannot see.</summary>
@@ -75,8 +85,14 @@ public sealed class AssignTicketHandler(
 
                 var (placement, names) = await references.ResolvePlacementAsync(
                     ticket.OrganizationId, request.DepartmentId ?? ticket.DepartmentId, request.TeamId, request.AssigneeId, ct);
-                ticket.Place(
-                    placement, await references.CurrentNamesAsync(ticket, ct), names, userId, timeProvider.GetUtcNow());
+                var now = timeProvider.GetUtcNow();
+                var departmentId = ticket.DepartmentId;
+                ticket.Place(placement, await references.CurrentNamesAsync(ticket, ct), names, userId, now);
+
+                if (ticket.DepartmentId != departmentId)
+                {
+                    await sla.FollowAsync(ticket, now, ct);
+                }
 
                 return await db.SaveChangesAsync(ct);
             },
@@ -87,7 +103,7 @@ public sealed class AssignTicketHandler(
 }
 
 public sealed class ChangeTicketStatusHandler(
-    IApplicationDbContext db, TicketViewerReader viewers, TicketReader reader, TimeProvider timeProvider)
+    IApplicationDbContext db, TicketViewerReader viewers, TicketReader reader, SlaTracker sla, TimeProvider timeProvider)
 {
     public async Task<TicketDetail> HandleAsync(
         Guid userId, Guid ticketId, ChangeTicketStatusRequest request, CancellationToken cancellationToken)
@@ -105,7 +121,9 @@ public sealed class ChangeTicketStatusHandler(
                 }
 
                 ticket.EnsureVersion(request.Version);
-                ticket.ChangeStatus(request.Status, userId, timeProvider.GetUtcNow());
+                var now = timeProvider.GetUtcNow();
+                ticket.ChangeStatus(request.Status, userId, now);
+                await sla.FollowAsync(ticket, now, ct);
                 return await db.SaveChangesAsync(ct);
             },
             cancellationToken);
@@ -114,7 +132,8 @@ public sealed class ChangeTicketStatusHandler(
     }
 }
 
-public sealed class DeleteTicketHandler(IApplicationDbContext db, TicketViewerReader viewers, TimeProvider timeProvider)
+public sealed class DeleteTicketHandler(
+    IApplicationDbContext db, TicketViewerReader viewers, SlaTracker sla, TimeProvider timeProvider)
 {
     public async Task HandleAsync(Guid userId, Guid ticketId, int version, CancellationToken cancellationToken)
     {
@@ -126,7 +145,9 @@ public sealed class DeleteTicketHandler(IApplicationDbContext db, TicketViewerRe
                 var ticket = await db.LoadForChangeAsync(viewer, ticketId, ct);
                 viewer.Demand(Permissions.TicketsDelete, ticket.DepartmentId);
                 ticket.EnsureVersion(version);
-                ticket.Delete(userId, timeProvider.GetUtcNow());
+                var now = timeProvider.GetUtcNow();
+                ticket.Delete(userId, now);
+                await sla.FollowAsync(ticket, now, ct);
                 return await db.SaveChangesAsync(ct);
             },
             cancellationToken);

@@ -5,16 +5,20 @@ import { ErrorState } from '@/components/error-state';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api';
+import { useNow } from '@/lib/use-now';
 import { Activity } from '../components/activity';
 import { Composer } from '../components/composer';
 import { Conversation } from '../components/conversation';
 import { Notice } from '../components/notice';
 import { RelatedTickets } from '../components/related-tickets';
 import { PriorityMark, TicketStatusBadge } from '../components/ticket-badges';
+import { SlaCountdown } from '../components/sla-countdown';
 import { TicketActions } from '../components/ticket-actions';
 import { TicketDetails } from '../components/ticket-details';
+import { TicketTargets } from '../components/ticket-targets';
 import { ticketQueries } from '../queries/ticket.options';
 import type { TicketDetail } from '../schemas/ticket.schemas';
+import { mostUrgent, slaKindLabels } from '../sla';
 
 export function TicketPage() {
   const { ticketId = '' } = useParams();
@@ -39,6 +43,8 @@ export function TicketPage() {
 }
 
 function Workspace({ ticket }: { ticket: TicketDetail }) {
+  const urgent = mostUrgent(ticket.sla ?? [], useNow());
+
   return (
     <>
       <title>{`${ticket.number} ${ticket.subject} · NEXUS`}</title>
@@ -49,6 +55,13 @@ function Workspace({ ticket }: { ticket: TicketDetail }) {
             <span className="font-mono select-all">{ticket.number}</span>
             <TicketStatusBadge status={ticket.status} />
             <PriorityMark priority={ticket.priority} />
+            {urgent && (
+              <span className="flex items-center gap-1.5">
+                <SlaCountdown sla={urgent} withKind />
+                {/* The countdown says it as well, to those who cannot see this. */}
+                <span aria-hidden>{slaKindLabels[urgent.kind].toLowerCase()}</span>
+              </span>
+            )}
           </p>
           <h1 className="text-2xl font-semibold break-words">{ticket.subject}</h1>
         </div>
@@ -58,6 +71,7 @@ function Workspace({ ticket }: { ticket: TicketDetail }) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Discussion ticket={ticket} />
         <aside aria-label="About this ticket" className="divide-y rounded-lg border bg-card">
+          {ticket.sla && <TicketTargets targets={ticket.sla} />}
           <TicketDetails ticket={ticket} />
           <RelatedTickets ticket={ticket} />
         </aside>

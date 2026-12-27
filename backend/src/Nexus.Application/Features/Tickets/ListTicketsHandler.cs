@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
@@ -20,11 +21,15 @@ internal sealed class TicketRow
     public Team? Team { get; init; }
 
     public ApplicationUser? Assignee { get; init; }
+
+    /// <summary>The next deadline among the SLA targets. Always null when the viewer does not work on the ticket.</summary>
+    public DateTimeOffset? SlaDueAt { get; init; }
 }
 
 internal static class TicketRows
 {
-    public static IQueryable<TicketRow> WithNames(this IQueryable<Ticket> tickets, IApplicationDbContext db) =>
+    public static IQueryable<TicketRow> WithNames(
+        this IQueryable<Ticket> tickets, IApplicationDbContext db, TicketViewer viewer) =>
         from ticket in tickets
         join department in db.Departments on ticket.DepartmentId equals department.Id
         join requester in db.Users on ticket.RequesterId equals requester.Id
@@ -37,6 +42,10 @@ internal static class TicketRows
             Requester = requester,
             Team = team,
             Assignee = assignee,
+            SlaDueAt = db.SlaTracking
+                .Where(s => s.TicketId == ticket.Id && s.CompletedAt == null
+                    && (viewer.SeesWholeOrganization || viewer.DepartmentIds.Contains(ticket.DepartmentId)))
+                .Min(s => s.DueAt),
         };
 
     /// <summary>
@@ -80,6 +89,7 @@ internal static class TicketSorting
         .Add("requester", r => r.Requester.DisplayName)
         .Add("assignee", r => r.Assignee!.DisplayName, isMissing: r => r.Ticket.AssigneeId == null)
         .Add("dueAt", r => r.Ticket.DueAt, isMissing: r => r.Ticket.DueAt == null)
+        .Add("slaDueAt", r => r.SlaDueAt, isMissing: r => r.SlaDueAt == null)
         .Add("createdAt", r => r.Ticket.CreatedAt)
         .Add("updatedAt", r => r.Ticket.UpdatedAt);
 
@@ -88,7 +98,8 @@ internal static class TicketSorting
         .WithMessage($"Sort by up to three of: {string.Join(", ", Fields.Names)}.");
 }
 
-public sealed class ListTicketsHandler(IApplicationDbContext db, TicketFilter filter, TicketViewerReader viewers)
+public sealed class ListTicketsHandler(
+    IApplicationDbContext db, TicketFilter filter, TicketViewerReader viewers, TimeProvider timeProvider)
 {
     public async Task<PagedResult<TicketListItem>> HandleAsync(
         Guid userId, TicketListQuery query, CancellationToken cancellationToken)
@@ -98,7 +109,7 @@ public sealed class ListTicketsHandler(IApplicationDbContext db, TicketFilter fi
         var totalCount = await tickets.CountAsync(cancellationToken);
 
         var page = await tickets
-            .WithNames(db)
+            .WithNames(db, viewer)
             .InOrder(query.Sort, query.Search)
             .TakePage(query)
             .Select(r => new
@@ -119,10 +130,19 @@ public sealed class ListTicketsHandler(IApplicationDbContext db, TicketFilter fi
             })
             .ToListAsync(cancellationToken);
 
+        // Separate, so that a page looks up the targets of its own tickets and not of all that match.
+        var now = timeProvider.GetUtcNow();
+        var handled = page.Where(t => viewer.WorksIn(t.Department.Id)).Select(t => t.Id).ToArray();
+        var targets = (await db.SlaTracking
+            .AsNoTracking()
+            .Where(s => handled.Contains(s.TicketId) && s.CompletedAt == null)
+            .ToListAsync(cancellationToken))
+            .ToLookup(s => s.TicketId);
+
         return new PagedResult<TicketListItem>(
             [.. page.Select(t => new TicketListItem(
                 t.Id, TicketNumber.Format(t.Number), t.Subject, t.Status, t.Priority, t.Department, t.Team,
-                t.Requester, t.Assignee, t.DueAt, t.CreatedAt, t.UpdatedAt, t.Version))],
+                t.Requester, t.Assignee, t.DueAt, SlaStates.Summarize(targets[t.Id], now), t.CreatedAt, t.UpdatedAt, t.Version))],
             query.Page,
             query.PageSize,
             totalCount);

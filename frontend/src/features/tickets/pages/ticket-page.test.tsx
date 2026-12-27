@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { problem, renderApp, testUser } from '@/test/render-app';
+import { target } from '@/test/sla-data';
 import { agent, asRequester, comment, historyEntry, page, stubTicketApi, ticket } from '@/test/ticket-data';
 import type { TicketDetail } from '../schemas/ticket.schemas';
 
@@ -67,6 +68,82 @@ describe('Ticket workspace', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Conversation' }));
     expect(screen.getByLabelText('Reply')).toHaveValue('Half a sen');
+  });
+});
+
+describe('Service level of a ticket', () => {
+  it('shows each target, and the most urgent one at the top', async () => {
+    stubTicketApi({
+      [read]: () =>
+        answer({
+          sla: [
+            target(-60, { kind: 'FirstResponse', state: null, completedAt: '2027-01-04T08:30:00Z' }),
+            target(80, { state: 'AtRisk' }),
+          ],
+        }),
+    });
+    renderApp('/tickets/ticket-1');
+
+    const section = within(await screen.findByRole('region', { name: 'Service level' }));
+    const [response, resolution] = section.getAllByRole('listitem');
+    expect(response).toHaveTextContent('First responseMissedTarget 4 h');
+    expect(resolution).toHaveTextContent('ResolutionAt risk:1 h 20 min leftTarget 4 h');
+    expect(screen.getByText('At risk, resolution:').parentElement).toHaveTextContent('1 h 20 min left');
+  });
+
+  it('says that nothing is measured, and tells a requester nothing at all', async () => {
+    let targets: TicketDetail['sla'] = [];
+    stubTicketApi({ [read]: () => answer({ sla: targets }) });
+    const first = renderApp('/tickets/ticket-1');
+    expect(await screen.findByText('No target applies to this ticket.')).toBeInTheDocument();
+
+    targets = null;
+    await first.queryClient.invalidateQueries();
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Service level' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('turns to breached while somebody is looking at it', async () => {
+    const timers = vi.spyOn(window, 'setInterval');
+    stubTicketApi({ [read]: () => answer({ sla: [target(20)] }) });
+    renderApp('/tickets/ticket-1');
+    const section = await screen.findByRole('region', { name: 'Service level' });
+    expect(section).toHaveTextContent('On track:20 min left');
+
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 21 * 60_000);
+    act(() => {
+      for (const [tick, delay] of timers.mock.calls) if (delay === 15_000) (tick as () => void)();
+    });
+
+    expect(section).toHaveTextContent('Breached:< 1 min late');
+    expect(screen.getByText('Breached, resolution:')).toBeInTheDocument();
+  });
+
+  it('names NEXUS where no person acted, with the reason', async () => {
+    stubTicketApi({
+      [read]: () => answer(),
+      'GET /tickets/ticket-1/history': () =>
+        page([
+          historyEntry({
+            id: 'a',
+            actor: null,
+            action: 'Escalated',
+            isInternal: true,
+            changes: [
+              { field: 'target', from: null, to: 'Resolution' },
+              { field: 'trigger', from: null, to: 'Breached' },
+            ],
+          }),
+          historyEntry({ id: 'b', actor: null, action: 'SomethingNewer', changes: [] }),
+        ]),
+    });
+    renderApp('/tickets/ticket-1?tab=activity');
+
+    const entry = (await screen.findByText('escalated the ticket', { exact: false })).closest('li');
+    expect(entry).toHaveTextContent('NEXUS');
+    expect(entry).toHaveTextContent('The deadline was missed');
+    expect(screen.getAllByText('NEXUS', { selector: 'li span' })).toHaveLength(2);
   });
 });
 

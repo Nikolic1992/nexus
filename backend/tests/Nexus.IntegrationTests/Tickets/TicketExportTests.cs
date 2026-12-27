@@ -20,6 +20,7 @@ public sealed class TicketExportTests(NexusApiFactory factory, DemoOrganization 
     [
         "Number", "Subject", "Status", "Priority", "Department", "Team", "Requester", "Assignee",
         "Due (Europe/Belgrade)", "Created (Europe/Belgrade)", "Updated (Europe/Belgrade)",
+        "SLA deadline (Europe/Belgrade)",
     ];
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -54,6 +55,8 @@ public sealed class TicketExportTests(NexusApiFactory factory, DemoOrganization 
             "watching=true",
             "overdue=true",
             "dueSoon=true",
+            "sla=Breached&sort=slaDueAt",
+            "sla=AtRisk&sla=OnTrack&sla=Paused&sort=-slaDueAt,number",
             "search=vpn",
             "tag=vpn",
             $"createdFrom={month}",
@@ -338,7 +341,7 @@ public sealed class TicketExportTests(NexusApiFactory factory, DemoOrganization 
         t.Status.ToString().Replace("Customer", " customer", StringComparison.Ordinal).Replace("Internal", " internal", StringComparison.Ordinal)
             .Replace("InProgress", "In progress", StringComparison.Ordinal),
         t.Priority.ToString(), t.Department.Name, t.Team?.Name ?? "", t.Requester.DisplayName, t.Assignee?.DisplayName ?? "",
-        Local(t.DueAt), Local(t.CreatedAt), Local(t.UpdatedAt),
+        Local(t.DueAt), Local(t.CreatedAt), Local(t.UpdatedAt), Local(t.Sla?.DueAt),
     }));
 
     private static string Lines(IEnumerable<string[]> rows) => string.Join('\n', rows.Select(r => string.Join('|', r)));

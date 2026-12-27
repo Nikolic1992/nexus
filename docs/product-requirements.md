@@ -31,7 +31,7 @@ Self-registration always creates a Requester. Only an administrator can grant an
 1. **Tickets**: create, edit, assign, transfer, comment, note, resolve, close, reopen, watch, bulk update, attach files.
 2. **Dashboard**: live KPIs, trends and workload for a chosen period.
 3. **Tables**: server-side search, filters, sorting, paging, saved views and CSV export.
-4. **SLA**: response and resolution targets in business hours, with escalation.
+4. **SLA**: response and resolution targets in business hours, with escalation, and workflow rules that sort new tickets.
 5. **Notifications**: in-app, with per-user preferences.
 6. **Administration**: users, roles, departments, teams, SLA policies, audit log.
 

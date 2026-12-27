@@ -2,14 +2,17 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Nexus.Application.Features.Directory;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Identity;
 using Nexus.Domain.Entities;
+using Nexus.Domain.Enums;
+using Nexus.Domain.Sla;
 
 namespace Nexus.Infrastructure.Persistence;
 
 /// <summary>
-/// Inserts the default organisation with its departments, teams and categories, the roles, and any
-/// configured accounts. Demonstration data comes only with the demonstration accounts.
+/// Inserts the default organisation with its departments, teams and categories, its SLA policies, the roles,
+/// and any configured accounts. Demonstration data comes only with the demonstration accounts.
 /// Safe to run repeatedly: existing rows are left as they are.
 /// </summary>
 public sealed class DatabaseSeeder(
@@ -18,9 +21,13 @@ public sealed class DatabaseSeeder(
     RoleManager<ApplicationRole> roleManager,
     DemoDataSeeder demoData,
     ReferenceDataReader referenceData,
+    SlaTracker sla,
+    TimeProvider timeProvider,
     IOptions<SeedOptions> options)
 {
     public const string OrganizationSlug = "nexus-demo";
+
+    internal const string EscalationTeam = "IT Escalation";
 
     private static readonly DefaultDepartment[] Departments =
     [
@@ -62,6 +69,7 @@ public sealed class DatabaseSeeder(
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
         var organizationId = await SeedOrganizationAsync(cancellationToken);
+        var escalationTeam = await SeedSlaAsync(organizationId, cancellationToken);
         await SeedRolesAsync(cancellationToken);
 
         if (options.Value is { AdminEmail: { Length: > 0 } email, AdminPassword: { Length: > 0 } adminPassword })
@@ -79,6 +87,15 @@ public sealed class DatabaseSeeder(
             }
 
             await demoData.SeedAsync(organizationId, people, cancellationToken);
+
+            // Where the demonstration data is older than the team, somebody still has to belong to it.
+            if (escalationTeam is { } teamId
+                && !await dbContext.TeamMembers.AnyAsync(m => m.TeamId == teamId, cancellationToken))
+            {
+                dbContext.TeamMembers.AddRange(
+                    TeamMember.Create(teamId, people["manager"]), TeamMember.Create(teamId, people["tomas.novak"]));
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
         }
 
         // A running API would otherwise offer the old choices for up to ten minutes.
@@ -132,6 +149,68 @@ public sealed class DatabaseSeeder(
                     defaults.Categories.Select(name => TicketCategory.Create(department.Id, name)));
             }
         }
+    }
+
+    /// <summary>
+    /// Office hours, a policy for everyone and one for IT, and the rule that hands critical IT tickets to a
+    /// team of their own. Only while the organisation has no business hours, so nothing that was changed or
+    /// deleted comes back. Open tickets are measured from this moment on.
+    /// </summary>
+    /// <returns>The team for escalations when it was created just now.</returns>
+    private Task<Guid?> SeedSlaAsync(Guid organizationId, CancellationToken cancellationToken) =>
+        dbContext.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                if (await dbContext.BusinessHours.AnyAsync(h => h.OrganizationId == organizationId, ct))
+                {
+                    return null;
+                }
+
+                return await sla.ChangeRulesAsync(
+                    organizationId, timeProvider.GetUtcNow(), () => AddSlaAsync(organizationId, ct), ct);
+            },
+            cancellationToken);
+
+    private async Task<Guid?> AddSlaAsync(Guid organizationId, CancellationToken cancellationToken)
+    {
+        DayOfWeek[] weekdays = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
+        var hours = BusinessHours.Create(
+            organizationId, "Office hours", [.. weekdays.Select(day => new WorkingPeriod(day, new(8, 0), new(17, 0)))]);
+        dbContext.BusinessHours.Add(hours);
+        dbContext.SlaPolicies.Add(SlaPolicy.Create(organizationId, new SlaPolicyTerms(
+            "Standard", null, hours.Id, 80,
+            [
+                new(TicketPriority.Critical, 60, 540),
+                new(TicketPriority.High, 240, 1_080),
+                new(TicketPriority.Medium, 540, 2_700),
+                new(TicketPriority.Low, 1_080, 5_400),
+            ],
+            [])));
+
+        var it = await dbContext.Departments
+            .Where(d => d.OrganizationId == organizationId && d.Key == "IT" && d.IsActive)
+            .Select(d => (Guid?)d.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (it is null || await dbContext.Teams.AnyAsync(t => t.DepartmentId == it && t.Name == EscalationTeam, cancellationToken))
+        {
+            return null;
+        }
+
+        var team = Team.Create(it.Value, EscalationTeam);
+        dbContext.Teams.Add(team);
+        dbContext.SlaPolicies.Add(SlaPolicy.Create(organizationId, new SlaPolicyTerms(
+            "IT Support", it, hours.Id, 80,
+            [
+                new(TicketPriority.Critical, 30, 240),
+                new(TicketPriority.High, 120, 540),
+                new(TicketPriority.Medium, 480, 1_620),
+                new(TicketPriority.Low, 960, 2_700),
+            ],
+            [new(SlaKind.Resolution, EscalationTrigger.Breached, team.Id, null)])));
+        dbContext.WorkflowRules.Add(WorkflowRule.Create(organizationId, new WorkflowRuleTerms(
+            "Critical IT tickets", IsActive: true, Position: 10, it, null, [TicketPriority.Critical], team.Id, null, null)));
+        return team.Id;
     }
 
     private async Task SeedRolesAsync(CancellationToken cancellationToken)

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Sla;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
@@ -16,8 +17,10 @@ public sealed class DashboardSummaryHandler(DashboardCache cache, TicketViewerRe
         var now = timeProvider.GetUtcNow();
         var period = DashboardPeriod.Create(query, viewer.TimeZone, now);
 
-        return await cache.GetAsync(viewer, "summary", period, async (db, ct) =>
+        // Named anew when its shape changes: an entry of the version before can still be in Redis.
+        return await cache.GetAsync(viewer, "summary-sla", period, async (db, ct) =>
         {
+            var worksSomewhere = viewer.SeesWholeOrganization || viewer.DepartmentIds.Count > 0;
             var tickets = db.Tickets.VisibleTo(viewer);
             var open = await tickets
                 .Unfinished()
@@ -39,11 +42,39 @@ public sealed class DashboardSummaryHandler(DashboardCache cache, TicketViewerRe
                     await tickets.CreatedWithin(period.PreviousStart, period.PreviousEnd).CountAsync(ct)),
                 new ComparedCount(current.Count, previous.Count),
                 new ComparedDuration(current.Minutes, previous.Minutes),
+                worksSomewhere
+                    ? new ComparedCompliance(
+                        await TargetsAsync(db, viewer, period.Start, period.End, now, ct),
+                        await TargetsAsync(db, viewer, period.PreviousStart, period.PreviousEnd, now, ct))
+                    : null,
                 open?.Count ?? 0,
                 open?.Unassigned ?? 0,
                 open?.Overdue ?? 0,
+                worksSomewhere ? await tickets.InSlaState(db, viewer, [SlaState.Breached], now).CountAsync(ct) : null,
                 now);
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Only tickets of the departments the viewer works in. Targets are not for requesters, not even as a
+    /// percentage of their own tickets.
+    /// </summary>
+    private static async Task<SlaCount> TargetsAsync(
+        IApplicationDbContext db,
+        TicketViewer viewer,
+        DateTimeOffset start,
+        DateTimeOffset end,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var targets = db.SlaTracking.Where(s => db.Tickets.HandledBy(viewer).Any(t => t.Id == s.TicketId));
+
+        return new SlaCount(
+            await targets.CountAsync(
+                s => s.BreachedAt == null && s.CompletedAt >= start && s.CompletedAt < end, cancellationToken),
+            await targets.CountAsync(
+                s => (s.BreachedAt != null || (s.CompletedAt == null && s.DueAt <= now)) && s.DueAt >= start && s.DueAt < end,
+                cancellationToken));
     }
 
     private static async Task<(int Count, double? Minutes)> ResolvedAsync(

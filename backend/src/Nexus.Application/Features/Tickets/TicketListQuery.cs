@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using FluentValidation;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Sla;
 using Nexus.Domain.Entities;
 using Nexus.Domain.Enums;
 
@@ -52,6 +53,12 @@ public record TicketCriteria
     /// <summary>Only unfinished tickets that fall due within the next seven days.</summary>
     public bool DueSoon { get; init; }
 
+    /// <summary>
+    /// How unfinished tickets stand with their SLA targets. Finds only tickets of the departments the caller
+    /// works in, because nobody else learns about targets.
+    /// </summary>
+    public SlaState[] Sla { get; init => field = value ?? []; } = [];
+
     /// <summary>First day of creation. Days follow the organisation's time zone.</summary>
     public DateOnly? CreatedFrom { get; init; }
 
@@ -97,6 +104,7 @@ internal sealed class TicketCriteriaValidator : AbstractValidator<TicketCriteria
             .Must(text => text is null || ValidationRules.IsPrintable(text)).WithMessage("Remove control characters.");
         RuleFor(q => q.Status).Must(values => Array.TrueForAll(values, Enum.IsDefined)).WithMessage("Unknown status.");
         RuleFor(q => q.Priority).Must(values => Array.TrueForAll(values, Enum.IsDefined)).WithMessage("Unknown priority.");
+        RuleFor(q => q.Sla).Must(values => Array.TrueForAll(values, Enum.IsDefined)).WithMessage("Unknown SLA state.");
         RuleFor(q => q.TeamId)
             .Must(values => Array.TrueForAll(values, v => v is TicketCriteria.None || Guid.TryParse(v, out _)))
             .WithMessage("Use \"none\" or a team's identifier.");
@@ -115,7 +123,7 @@ internal sealed class TicketCriteriaValidator : AbstractValidator<TicketCriteria
         RuleFor(q => q.ResolvedTo).SensibleDate();
         RuleFor(q => q)
             .Must(q => q.Status.Length + q.Priority.Length + q.DepartmentId.Length + q.TeamId.Length
-                + q.CategoryId.Length + q.Assignee.Length + q.Tag.Length <= MaxValues)
+                + q.CategoryId.Length + q.Assignee.Length + q.Tag.Length + q.Sla.Length <= MaxValues)
             .OverridePropertyName("filters")
             .WithMessage($"Use {MaxValues} filter values or fewer.");
     }

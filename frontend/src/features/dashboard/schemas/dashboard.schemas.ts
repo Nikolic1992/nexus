@@ -17,14 +17,19 @@ const periodSchema = z.object({
   timeZone: z.string(),
 });
 
+const slaCountSchema = z.object({ met: count, missed: count });
+
 export const summarySchema = z.object({
   period: periodSchema,
   created: z.object({ current: count, previous: count }),
   resolved: z.object({ current: count, previous: count }),
   averageResolutionMinutes: z.object({ current: minutes, previous: minutes }),
+  /** Null for people who work in no department. */
+  slaCompliance: z.object({ current: slaCountSchema, previous: slaCountSchema }).nullable(),
   open: count,
   unassigned: count,
   overdue: count,
+  slaBreached: count.nullable(),
 });
 
 export const trendsSchema = z.object({

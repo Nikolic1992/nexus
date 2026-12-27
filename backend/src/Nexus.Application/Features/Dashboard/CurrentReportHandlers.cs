@@ -45,7 +45,7 @@ public sealed class DashboardActivityHandler(IApplicationDbContext db, TicketVie
         var entries = await (
             from entry in db.TicketHistory.AsNoTracking().VisibleTo(db.Tickets, viewer)
             join ticket in db.Tickets on entry.TicketId equals ticket.Id
-            join actor in db.Users on entry.ActorId equals actor.Id
+            from actor in db.Users.Where(u => u.Id == entry.ActorId).DefaultIfEmpty()
             orderby entry.OccurredAt descending, entry.Id descending
             select new
             {
@@ -53,7 +53,7 @@ public sealed class DashboardActivityHandler(IApplicationDbContext db, TicketVie
                 TicketId = ticket.Id,
                 ticket.Number,
                 ticket.Subject,
-                Actor = new PersonReference(actor.Id, actor.DisplayName),
+                Actor = actor == null ? null : new PersonReference(actor.Id, actor.DisplayName),
                 entry.Action,
                 entry.IsInternal,
                 entry.Changes,

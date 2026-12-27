@@ -1,6 +1,6 @@
 # Database design
 
-PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema. The tables for accounts and tickets exist, together with `saved_views`, `outbox_messages` and `idempotency_records`. SLA, workflow, notifications and `audit_log` are the target design.
+PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema. The tables for accounts, tickets, SLA and workflow exist, together with `saved_views`, `outbox_messages` and `idempotency_records`. Notifications and `audit_log` are the target design.
 
 ## Conventions
 
@@ -80,12 +80,13 @@ erDiagram
 
 ```mermaid
 erDiagram
-  DEPARTMENT ||--o{ SLA_POLICY : uses
+  DEPARTMENT |o--o| SLA_POLICY : "has its own"
   BUSINESS_HOURS ||--o{ SLA_POLICY : "measured in"
   BUSINESS_HOURS ||--o{ BUSINESS_HOLIDAY : excludes
   SLA_POLICY ||--o{ SLA_TARGET : "one per priority"
   SLA_POLICY ||--o{ ESCALATION_RULE : has
   TICKET ||--o{ SLA_TRACKING : "response, resolution"
+  TICKET ||--o{ AUTOMATION_EVENT : "waits for"
   WORKFLOW_RULE ||--o{ WORKFLOW_EXECUTION : ran
   TICKET ||--o{ WORKFLOW_EXECUTION : on
   USER ||--o{ NOTIFICATION : receives
@@ -94,14 +95,36 @@ erDiagram
   USER ||--o{ IDEMPOTENCY_RECORD : scopes
 
   SLA_TRACKING {
-    uuid ticket_id FK
-    text kind "FirstResponse or Resolution"
-    timestamptz due_at
+    uuid ticket_id PK
+    text kind PK "FirstResponse or Resolution"
+    uuid business_hours_id FK
+    interval target "working time allowed"
+    interval consumed "working time used"
+    timestamptz running_since
     timestamptz paused_at
-    int consumed_minutes
-    timestamptz completed_at
+    timestamptz warn_at
+    timestamptz due_at
     timestamptz warned_at
     timestamptz breached_at
+    timestamptz completed_at
+  }
+  AUTOMATION_EVENT {
+    uuid id PK
+    uuid ticket_id FK
+    text kind "TicketChanged, SlaApproaching or SlaBreached"
+    jsonb before
+    jsonb after
+    int attempts
+    timestamptz next_attempt_at
+    timestamptz failed_at
+  }
+  WORKFLOW_EXECUTION {
+    uuid id PK
+    uuid event_id UK "with rule_id"
+    uuid rule_id FK
+    uuid ticket_id FK
+    text outcome
+    text detail
   }
   OUTBOX_MESSAGE {
     uuid id PK
@@ -137,14 +160,17 @@ erDiagram
 - **User, role, user role.** These are ASP.NET Core Identity's own tables, not a second set beside them. Its tables for claims, external logins and two-factor tokens are left out until something needs them. Email addresses are unique across organisations, because the sign-in form asks for nothing else. Permissions are constants in code, because each one guards a specific endpoint; `role_permission` stores which role has which.
 - **Refresh token.** Used rows stay until the session's absolute end, because recognising a replay needs them. Signing in deletes the user's expired ones.
 - **Team member.** Also decides which departments someone works in ([ADR 0007](adr/0007-department-membership.md)).
-- **Ticket history.** One row per command, with the changed fields as `jsonb` and names as they were at the time, so renaming a team does not rewrite the past. `is_internal` marks rows that requesters never receive.
+- **Ticket history.** One row per command, with the changed fields as `jsonb` and names as they were at the time, so renaming a team does not rewrite the past. `is_internal` marks rows that requesters never receive. `actor_id` is null for what NEXUS did by itself.
 - **Ticket attachment.** Holds the original name and a random storage key. The file itself is outside the database ([ADR 0008](adr/0008-attachment-storage.md)).
 - **Related ticket.** One row per pair, with the smaller identifier first, so a link cannot exist twice. It appears on both tickets.
 - **Idempotency record.** Has no response status, because only a successful request leaves a record.
 - **Ticket assignment.** Holds the periods during which each agent owned a ticket. Agent performance reports need those intervals, and they are awkward to rebuild from the history table.
 - **Saved view.** Added to the original entity list. The spec asks for saved views but names no entity to hold them. The filters are `jsonb` in the form the API accepts, and are validated again when read. `(user_id, name)` is unique. Rows disappear with their user.
 - **Queues** have no table. A queue is the unfinished tickets of one team, or those of a department that have no team.
-- **SLA tracking.** `due_at` is computed once and recomputed on pause, resume or policy change. The background job then needs only an indexed comparison.
+- **SLA policy.** `(organization_id, department_id)` is unique with nulls counted as equal, so each department has at most one policy and there is one for all others.
+- **Business hours.** Times of day without a zone. They are read in the time zone of the organisation.
+- **SLA tracking.** `due_at` is computed once and recomputed on pause, resume or policy change. The background job then needs only an indexed comparison. The row is not part of the ticket's version ([ADR 0009](adr/0009-sla-tracking-and-automation.md)).
+- **Automation event.** A queue. A row is deleted in the transaction that does its work, so a row that is still there is either waiting or has failed for good.
 
 ## Indexes for tickets
 
@@ -156,9 +182,11 @@ erDiagram
 | `(assignee_id, status)` where not deleted | My Work |
 | `(department_id, priority, created_at)` where `assignee_id` is null and the ticket is open | Unassigned queue |
 | GIN on `search_vector`, a stored generated column of subject and description | Search |
-| `sla_tracking (due_at)` where not completed, paused or breached | Breach detection |
+| `sla_tracking (due_at)` where neither completed nor breached | Breach detection |
+| `sla_tracking (warn_at)` where neither completed, breached nor warned | Approaching deadlines |
+| `automation_events (next_attempt_at)` where not failed | Polling for rules and escalations |
 | `outbox_messages (next_attempt_at)` where not processed or failed | Outbox polling |
 
-The SLA index comes with Phase 6. The search column uses the `simple` configuration, because tickets arrive in several languages, and lower-cases with the ICU root collation. PostgreSQL's text search follows the server's character type, and under `C` it would treat "Štampač" and "štampač" as different words.
+The search column uses the `simple` configuration, because tickets arrive in several languages, and lower-cases with the ICU root collation. PostgreSQL's text search follows the server's character type, and under `C` it would treat "Štampač" and "štampač" as different words.
 
 Phase 7 confirms each one with `EXPLAIN (ANALYZE, BUFFERS)` on 100,000 tickets and removes any the planner ignores.

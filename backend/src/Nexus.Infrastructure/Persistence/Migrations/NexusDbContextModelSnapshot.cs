@@ -193,6 +193,143 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                     b.ToTable("role_permissions", "nexus");
                 });
 
+            modelBuilder.Entity("Nexus.Domain.Entities.AutomationEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("After")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Before")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before");
+
+                    b.Property<DateTimeOffset?>("FailedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("failed_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Target")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("target");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ticket_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_automation_events");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasDatabaseName("ix_automation_events_next_attempt_at")
+                        .HasFilter("failed_at IS NULL");
+
+                    b.HasIndex("TicketId")
+                        .HasDatabaseName("ix_automation_events_ticket_id");
+
+                    b.ToTable("automation_events", "nexus", t =>
+                        {
+                            t.HasCheckConstraint("ck_automation_events_kind", "kind IN ('TicketChanged', 'SlaApproaching', 'SlaBreached')");
+
+                            t.HasCheckConstraint("ck_automation_events_target", "target IN ('FirstResponse', 'Resolution')");
+                        });
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.BusinessHoliday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BusinessHoursId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_hours_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_business_holidays");
+
+                    b.HasIndex("BusinessHoursId", "Date")
+                        .IsUnique()
+                        .HasDatabaseName("ix_business_holidays_business_hours_id_date");
+
+                    b.ToTable("business_holidays", "nexus");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.BusinessHours", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Periods")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("periods");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_business_hours");
+
+                    b.HasIndex("OrganizationId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_business_hours_organization_id_name");
+
+                    b.ToTable("business_hours", "nexus");
+                });
+
             modelBuilder.Entity("Nexus.Domain.Entities.Department", b =>
                 {
                     b.Property<Guid>("Id")
@@ -244,6 +381,60 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_departments_organization_id_name");
 
                     b.ToTable("departments", "nexus");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.EscalationRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("policy_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Priority")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("priority");
+
+                    b.Property<Guid?>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("Id")
+                        .HasName("pk_escalation_rules");
+
+                    b.HasIndex("PolicyId")
+                        .HasDatabaseName("ix_escalation_rules_policy_id");
+
+                    b.HasIndex("TeamId")
+                        .HasDatabaseName("ix_escalation_rules_team_id");
+
+                    b.ToTable("escalation_rules", "nexus", t =>
+                        {
+                            t.HasCheckConstraint("ck_escalation_rules_kind", "kind IN ('FirstResponse', 'Resolution')");
+
+                            t.HasCheckConstraint("ck_escalation_rules_priority", "priority IN ('Critical', 'High', 'Medium', 'Low')");
+
+                            t.HasCheckConstraint("ck_escalation_rules_trigger", "trigger IN ('Approaching', 'Breached')");
+                        });
                 });
 
             modelBuilder.Entity("Nexus.Domain.Entities.IdempotencyRecord", b =>
@@ -493,6 +684,172 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_saved_views_user_id_name");
 
                     b.ToTable("saved_views", "nexus");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.SlaPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BusinessHoursId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_hours_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<int>("WarningPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("warning_percent");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sla_policies");
+
+                    b.HasIndex("BusinessHoursId")
+                        .HasDatabaseName("ix_sla_policies_business_hours_id");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_sla_policies_department_id");
+
+                    b.HasIndex("OrganizationId", "DepartmentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sla_policies_organization_id_department_id");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "DepartmentId"), false);
+
+                    b.HasIndex("OrganizationId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sla_policies_organization_id_name");
+
+                    b.ToTable("sla_policies", "nexus");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.SlaTarget", b =>
+                {
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("policy_id");
+
+                    b.Property<string>("Priority")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("priority");
+
+                    b.Property<int?>("FirstResponseMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_response_minutes");
+
+                    b.Property<int?>("ResolutionMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("resolution_minutes");
+
+                    b.HasKey("PolicyId", "Priority")
+                        .HasName("pk_sla_targets");
+
+                    b.ToTable("sla_targets", "nexus", t =>
+                        {
+                            t.HasCheckConstraint("ck_sla_targets_priority", "priority IN ('Critical', 'High', 'Medium', 'Low')");
+                        });
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.SlaTracking", b =>
+                {
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ticket_id");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("BreachedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("breached_at");
+
+                    b.Property<Guid?>("BusinessHoursId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_hours_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<TimeSpan>("Consumed")
+                        .HasColumnType("interval")
+                        .HasColumnName("consumed");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<DateTimeOffset?>("PausedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paused_at");
+
+                    b.Property<DateTimeOffset?>("RunningSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("running_since");
+
+                    b.Property<TimeSpan>("Target")
+                        .HasColumnType("interval")
+                        .HasColumnName("target");
+
+                    b.Property<DateTimeOffset?>("WarnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("warn_at");
+
+                    b.Property<DateTimeOffset?>("WarnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("warned_at");
+
+                    b.Property<int>("WarningPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("warning_percent");
+
+                    b.HasKey("TicketId", "Kind")
+                        .HasName("pk_sla_tracking");
+
+                    b.HasIndex("BusinessHoursId")
+                        .HasDatabaseName("ix_sla_tracking_business_hours_id");
+
+                    b.HasIndex("DueAt")
+                        .HasDatabaseName("ix_sla_tracking_due")
+                        .HasFilter("completed_at IS NULL AND breached_at IS NULL AND due_at IS NOT NULL");
+
+                    b.HasIndex("WarnAt")
+                        .HasDatabaseName("ix_sla_tracking_warn")
+                        .HasFilter("completed_at IS NULL AND breached_at IS NULL AND warned_at IS NULL AND warn_at IS NOT NULL");
+
+                    b.ToTable("sla_tracking", "nexus", t =>
+                        {
+                            t.HasCheckConstraint("ck_sla_tracking_kind", "kind IN ('FirstResponse', 'Resolution')");
+                        });
                 });
 
             modelBuilder.Entity("Nexus.Domain.Entities.Tag", b =>
@@ -913,7 +1270,7 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("action");
 
-                    b.Property<Guid>("ActorId")
+                    b.Property<Guid?>("ActorId")
                         .HasColumnType("uuid")
                         .HasColumnName("actor_id");
 
@@ -945,7 +1302,7 @@ namespace Nexus.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ticket_history", "nexus", t =>
                         {
-                            t.HasCheckConstraint("ck_ticket_history_action", "action IN ('Created', 'Edited', 'PriorityChanged', 'AssignmentChanged', 'StatusChanged', 'CommentAdded', 'AttachmentAdded', 'RelatedTicketAdded', 'RelatedTicketRemoved', 'Deleted')");
+                            t.HasCheckConstraint("ck_ticket_history_action", "action IN ('Created', 'Edited', 'PriorityChanged', 'AssignmentChanged', 'StatusChanged', 'CommentAdded', 'AttachmentAdded', 'RelatedTicketAdded', 'RelatedTicketRemoved', 'Deleted', 'SlaApproaching', 'SlaBreached', 'Escalated', 'RuleApplied', 'AutomationFailed')");
                         });
                 });
 
@@ -970,6 +1327,146 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_ticket_watchers_user_id");
 
                     b.ToTable("ticket_watchers", "nexus");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.WorkflowExecution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("detail");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rule_id");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ticket_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_workflow_executions");
+
+                    b.HasIndex("TicketId")
+                        .HasDatabaseName("ix_workflow_executions_ticket_id");
+
+                    b.HasIndex("EventId", "RuleId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workflow_executions_event_id_rule_id");
+
+                    b.HasIndex("RuleId", "OccurredAt")
+                        .HasDatabaseName("ix_workflow_executions_rule_id_occurred_at");
+
+                    b.ToTable("workflow_executions", "nexus", t =>
+                        {
+                            t.HasCheckConstraint("ck_workflow_executions_outcome", "outcome IN ('Applied', 'Unchanged', 'Failed')");
+                        });
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.WorkflowRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AssigneeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assignee_id");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Priorities")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("priorities");
+
+                    b.Property<string>("SetPriority")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("set_priority");
+
+                    b.Property<Guid?>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_workflow_rules");
+
+                    b.HasIndex("AssigneeId")
+                        .HasDatabaseName("ix_workflow_rules_assignee_id");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_workflow_rules_category_id");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_workflow_rules_department_id");
+
+                    b.HasIndex("TeamId")
+                        .HasDatabaseName("ix_workflow_rules_team_id");
+
+                    b.HasIndex("OrganizationId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workflow_rules_organization_id_name");
+
+                    b.ToTable("workflow_rules", "nexus", t =>
+                        {
+                            t.HasCheckConstraint("ck_workflow_rules_set_priority", "set_priority IN ('Critical', 'High', 'Medium', 'Low')");
+                        });
                 });
 
             modelBuilder.Entity("ticket_tags", b =>
@@ -1028,6 +1525,36 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_role_permissions_roles_role_id");
                 });
 
+            modelBuilder.Entity("Nexus.Domain.Entities.AutomationEvent", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.Ticket", null)
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_automation_events_tickets_ticket_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.BusinessHoliday", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.BusinessHours", null)
+                        .WithMany("Holidays")
+                        .HasForeignKey("BusinessHoursId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_business_holidays_business_hours_business_hours_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.BusinessHours", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_business_hours_organizations_organization_id");
+                });
+
             modelBuilder.Entity("Nexus.Domain.Entities.Department", b =>
                 {
                     b.HasOne("Nexus.Domain.Entities.Organization", null)
@@ -1036,6 +1563,22 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_departments_organizations_organization_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.EscalationRule", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.SlaPolicy", null)
+                        .WithMany("Escalations")
+                        .HasForeignKey("PolicyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_escalation_rules_sla_policies_policy_id");
+
+                    b.HasOne("Nexus.Domain.Entities.Team", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_escalation_rules_teams_team_id");
                 });
 
             modelBuilder.Entity("Nexus.Domain.Entities.IdempotencyRecord", b =>
@@ -1083,6 +1626,55 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_saved_views_users_user_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.SlaPolicy", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.BusinessHours", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessHoursId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sla_policies_business_hours_business_hours_id");
+
+                    b.HasOne("Nexus.Domain.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_sla_policies_departments_department_id");
+
+                    b.HasOne("Nexus.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sla_policies_organizations_organization_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.SlaTarget", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.SlaPolicy", null)
+                        .WithMany("Targets")
+                        .HasForeignKey("PolicyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sla_targets_sla_policies_policy_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.SlaTracking", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.BusinessHours", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessHoursId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_sla_tracking_business_hours_business_hours_id");
+
+                    b.HasOne("Nexus.Domain.Entities.Ticket", null)
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sla_tracking_tickets_ticket_id");
                 });
 
             modelBuilder.Entity("Nexus.Domain.Entities.Tag", b =>
@@ -1237,7 +1829,6 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ActorId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_ticket_history_users_actor_id");
 
                     b.HasOne("Nexus.Domain.Entities.Ticket", null)
@@ -1265,6 +1856,57 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_ticket_watchers_users_user_id");
                 });
 
+            modelBuilder.Entity("Nexus.Domain.Entities.WorkflowExecution", b =>
+                {
+                    b.HasOne("Nexus.Domain.Entities.WorkflowRule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_workflow_executions_workflow_rules_rule_id");
+
+                    b.HasOne("Nexus.Domain.Entities.Ticket", null)
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_workflow_executions_tickets_ticket_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.WorkflowRule", b =>
+                {
+                    b.HasOne("Nexus.Application.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_workflow_rules_users_assignee_id");
+
+                    b.HasOne("Nexus.Domain.Entities.TicketCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_workflow_rules_ticket_categories_category_id");
+
+                    b.HasOne("Nexus.Domain.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_workflow_rules_departments_department_id");
+
+                    b.HasOne("Nexus.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_workflow_rules_organizations_organization_id");
+
+                    b.HasOne("Nexus.Domain.Entities.Team", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_workflow_rules_teams_team_id");
+                });
+
             modelBuilder.Entity("ticket_tags", b =>
                 {
                     b.HasOne("Nexus.Domain.Entities.Tag", null)
@@ -1280,6 +1922,18 @@ namespace Nexus.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_ticket_tags_tickets_ticket_id");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.BusinessHours", b =>
+                {
+                    b.Navigation("Holidays");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.SlaPolicy", b =>
+                {
+                    b.Navigation("Escalations");
+
+                    b.Navigation("Targets");
                 });
 
             modelBuilder.Entity("Nexus.Domain.Entities.Ticket", b =>

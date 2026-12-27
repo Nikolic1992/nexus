@@ -43,6 +43,7 @@ const sortChoices = [
   { value: 'createdAt', label: 'Oldest first' },
   { value: '-priority', label: 'Highest priority' },
   { value: 'dueAt', label: 'Due soonest' },
+  { value: 'slaDueAt', label: 'SLA deadline' },
   { value: 'status', label: 'Status' },
 ];
 
@@ -70,7 +71,7 @@ export function TicketListPage() {
     columns: ticketColumns,
     rows: tickets,
     getRowId,
-    // On their own tickets they are the requester, every time.
+    // On their own tickets they are the requester, every time, and deadlines are for those who work on them.
     without: isStaff ? undefined : requesterHides,
     sort: search.sort,
     onSortChange: (sort) => {
@@ -144,11 +145,13 @@ export function TicketListPage() {
             {!sortChoices.some(({ value }) => value === search.sort) && (
               <option value={search.sort}>Custom order</option>
             )}
-            {sortChoices.map(({ value, label }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
+            {sortChoices
+              .filter(({ value }) => isStaff || value !== 'slaDueAt')
+              .map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
           </NativeSelect>
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -247,7 +250,7 @@ export function TicketListPage() {
 }
 
 const noTickets: readonly TicketListItem[] = [];
-const requesterHides = ['requester'];
+const requesterHides = ['requester', 'slaDueAt'];
 
 function getRowId({ id }: TicketListItem) {
   return id;

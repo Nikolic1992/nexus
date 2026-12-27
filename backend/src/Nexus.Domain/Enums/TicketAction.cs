@@ -13,4 +13,11 @@ public enum TicketAction
     RelatedTicketAdded,
     RelatedTicketRemoved,
     Deleted,
+
+    // Written by the automation, and internal: what follows is about targets and rules, not about the request.
+    SlaApproaching,
+    SlaBreached,
+    Escalated,
+    RuleApplied,
+    AutomationFailed,
 }

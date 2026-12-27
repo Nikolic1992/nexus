@@ -19,7 +19,8 @@ public sealed class TicketHistoryEntry : Entity, ITicketContent
 
     public Guid TicketId { get; private set; }
 
-    public Guid ActorId { get; private set; }
+    /// <summary>The person who did it. Nobody for what NEXUS does by itself (ADR 0009).</summary>
+    public Guid? ActorId { get; private set; }
 
     public TicketAction Action { get; private set; }
 
@@ -32,7 +33,7 @@ public sealed class TicketHistoryEntry : Entity, ITicketContent
 
     public static TicketHistoryEntry Create(
         Guid ticketId,
-        Guid actorId,
+        Guid? actorId,
         TicketAction action,
         DateTimeOffset now,
         IReadOnlyList<TicketChange>? changes = null,

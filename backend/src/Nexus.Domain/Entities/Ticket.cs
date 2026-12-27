@@ -35,7 +35,7 @@ public sealed record PlacementNames(string Department, string? Team, string? Ass
 
 /// <summary>
 /// Every change goes through a method that raises <see cref="Version"/> and writes the history entry, so a
-/// change without a record cannot be saved.
+/// change without a record cannot be saved. The automation changes a priority or a placement without an actor.
 /// </summary>
 public sealed class Ticket : Entity, IAuditable
 {
@@ -120,7 +120,7 @@ public sealed class Ticket : Entity, IAuditable
     }
 
     /// <summary>Returns false when nothing differs. The version then stays the same and nothing is recorded.</summary>
-    public bool Edit(TicketEdit edit, string? currentCategoryName, Guid actorId, DateTimeOffset now)
+    public bool Edit(TicketEdit edit, string? currentCategoryName, Guid? actorId, DateTimeOffset now)
     {
         EnsureNotClosed();
 
@@ -166,7 +166,7 @@ public sealed class Ticket : Entity, IAuditable
     }
 
     /// <summary>Returns false when the ticket already has this priority.</summary>
-    public bool ChangePriority(TicketPriority priority, Guid actorId, DateTimeOffset now) =>
+    public bool ChangePriority(TicketPriority priority, Guid? actorId, DateTimeOffset now) =>
         // The names are for the history of a category that changes, which this one does not.
         Edit(new TicketEdit(Subject, Description, priority, CategoryId, null, DueAt, tags), null, actorId, now);
 
@@ -174,7 +174,7 @@ public sealed class Ticket : Entity, IAuditable
     /// Assigns the ticket, or transfers it to another team. A category belongs to one department, so moving
     /// to another department clears it. Returns false when nothing differs.
     /// </summary>
-    public bool Place(TicketPlacement target, PlacementNames before, PlacementNames after, Guid actorId, DateTimeOffset now)
+    public bool Place(TicketPlacement target, PlacementNames before, PlacementNames after, Guid? actorId, DateTimeOffset now)
     {
         EnsureNotClosed();
 
@@ -268,7 +268,7 @@ public sealed class Ticket : Entity, IAuditable
 
     public static DomainException Closed() => new("ticket.closed", "This ticket is closed. Reopen it to make changes.");
 
-    private void Record(TicketAction action, Guid actorId, DateTimeOffset now, IReadOnlyList<TicketChange> changes) =>
+    private void Record(TicketAction action, Guid? actorId, DateTimeOffset now, IReadOnlyList<TicketChange> changes) =>
         history.Add(TicketHistoryEntry.Create(Id, actorId, action, now, changes));
 
     private void StartAssignment(DateTimeOffset now)

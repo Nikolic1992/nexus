@@ -9,6 +9,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
+using Nexus.Infrastructure.Automation;
 using Nexus.Infrastructure.Caching;
 using Nexus.Infrastructure.Files;
 using Nexus.Infrastructure.Identity;
@@ -31,6 +32,7 @@ public static class DependencyInjection
         services.AddCaching(configuration.GetRequiredConnectionString("Redis"));
         services.AddIdentityServices(configuration);
         services.AddFileStorage(configuration);
+        services.AddAutomation(configuration);
 
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database", HealthStatus.Unhealthy, [ReadinessTag], ProbeTimeout)
@@ -43,6 +45,7 @@ public static class DependencyInjection
     {
         services.AddSingleton<AuditTimestampInterceptor>();
         services.AddSingleton<TicketOutboxInterceptor>();
+        services.AddSingleton<TicketAutomationInterceptor>();
 
         services.AddDbContext<NexusDbContext>((provider, options) => options
             .UseNpgsql(connectionString, npgsql => npgsql
@@ -55,13 +58,24 @@ public static class DependencyInjection
             .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.MappedEntityTypeIgnoredWarning))
             .AddInterceptors(
                 provider.GetRequiredService<AuditTimestampInterceptor>(),
-                provider.GetRequiredService<TicketOutboxInterceptor>()));
+                provider.GetRequiredService<TicketOutboxInterceptor>(),
+                provider.GetRequiredService<TicketAutomationInterceptor>()));
 
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<NexusDbContext>());
         services.AddScoped<IIdempotentExecutor, IdempotentExecutor>();
         services.AddScoped<ITicketSql, TicketSql>();
+        services.AddScoped<IAutomationSql, AutomationSql>();
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<DemoDataSeeder>();
+    }
+
+    private static void AddAutomation(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<AutomationOptions>()
+            .Bind(configuration.GetSection(AutomationOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddHostedService<AutomationWorker>();
     }
 
     private static void AddFileStorage(this IServiceCollection services, IConfiguration configuration)

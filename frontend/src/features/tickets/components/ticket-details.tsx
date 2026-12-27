@@ -103,7 +103,7 @@ function Assignee({ ticket }: { ticket: TicketDetail }) {
     ticket.abilities.assign && ticket.assignee?.id !== user.id && people.some(({ id }) => id === user.id);
 
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
       {ticket.assignee ? (
         <span className="flex items-center gap-2">
           <Avatar name={ticket.assignee.displayName} className="size-5 text-[0.625rem]" />

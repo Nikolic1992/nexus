@@ -15,7 +15,7 @@ const read = (query: string) => readListSearch(new URLSearchParams(query));
 describe('Ticket list address', () => {
   it('survives a round trip and leaves the defaults out', () => {
     const query =
-      'view=watching&search=vpn&status=New&status=Open&tag=a&createdFrom=2027-01-01&createdTo=2027-01-31&overdue=true&dueSoon=true&sort=-priority&page=3&pageSize=50';
+      'view=watching&search=vpn&status=New&status=Open&tag=a&sla=Breached&sla=AtRisk&createdFrom=2027-01-01&createdTo=2027-01-31&overdue=true&dueSoon=true&sort=-priority&page=3&pageSize=50';
 
     expect(writeListSearch(read(query)).toString()).toBe(query);
     expect(writeListSearch(read('')).toString()).toBe('');
@@ -23,7 +23,7 @@ describe('Ticket list address', () => {
 
   it('drops what the API would refuse', () => {
     const search = read(
-      'view=secret&status=Open&status=Burning&sort=passwordHash&page=-2&pageSize=5000&createdFrom=2027-02-30&resolvedTo=1999-01-01&other=1',
+      'view=secret&status=Open&status=Burning&sla=Late&sort=passwordHash&page=-2&pageSize=5000&createdFrom=2027-02-30&resolvedTo=1999-01-01&other=1',
     );
 
     expect(writeListSearch(search).toString()).toBe('status=Open');
@@ -51,6 +51,7 @@ describe('Saved view', () => {
     'view=unassigned&priority=High',
     'view=watching&assignee=agent-2',
     'view=requested&overdue=true',
+    'sla=Breached&sla=Paused&sort=slaDueAt',
     'search=vpn&departmentId=a&departmentId=b&teamId=none&assignee=none&assignee=x&categoryId=c&tag=d',
     'createdFrom=2027-01-01&createdTo=2027-01-31&resolvedFrom=2027-02-01&resolvedTo=2027-02-28&dueSoon=true',
   ])('opens the same list as it was saved from: %s', (query) => {
@@ -76,6 +77,7 @@ describe('Saved view', () => {
 
     expect(view(null)).toBeNull();
     expect(view({ status: ['Burning'] })).toBeNull();
+    expect(view({ sla: ['Late'] })).toBeNull();
     expect(view({ colour: 'red' })).toBeNull();
   });
 

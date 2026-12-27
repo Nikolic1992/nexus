@@ -1,9 +1,7 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Nexus.Application.Common;
-using Nexus.Application.Features.Directory;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
 using Nexus.Infrastructure.Persistence;
@@ -69,7 +67,7 @@ public sealed class DatabaseSeederTests(NexusApiFactory factory)
         var seeded = await CountAsync();
         await SeedAsync(demo, host);
 
-        Assert.Equal((14, 13, 33), seeded);
+        Assert.Equal((14, 15, 33), seeded);
         Assert.Equal(seeded, await CountAsync());
         await host.WithDbAsync(async db =>
         {
@@ -82,6 +80,16 @@ public sealed class DatabaseSeederTests(NexusApiFactory factory)
             });
             Assert.False(await db.TicketHistory.AnyAsync(h => h.OccurredAt > DateTimeOffset.UtcNow, Cancellation));
             Assert.Empty(await db.OutboxMessages.ToListAsync(Cancellation));
+            Assert.Empty(await db.AutomationEvents.ToListAsync(Cancellation));
+
+            // The invented past is settled, so the background job finds nothing to announce on its first pass.
+            var now = DateTimeOffset.UtcNow;
+            var targets = await db.SlaTracking.AsNoTracking().ToListAsync(Cancellation);
+            Assert.Equal(33, targets.Select(t => t.TicketId).Distinct().Count());
+            Assert.DoesNotContain(targets, t =>
+                t.CompletedAt is null && t.BreachedAt is null && (t.DueAt <= now || (t.WarnAt <= now && t.WarnedAt is null)));
+            Assert.Contains(targets, t => t.BreachedAt is not null);
+            Assert.Contains(targets, t => t.BreachedAt is null && t.CompletedAt is not null);
             return true;
         });
 
@@ -112,13 +120,8 @@ public sealed class DatabaseSeederTests(NexusApiFactory factory)
     private async Task SeedAsync(SeedOptions options, NexusApiFactory? host = null)
     {
         await using var scope = (host ?? factory).Services.CreateAsyncScope();
-        var services = scope.ServiceProvider;
-        await new DatabaseSeeder(
-            services.GetRequiredService<NexusDbContext>(),
-            services.GetRequiredService<UserManager<ApplicationUser>>(),
-            services.GetRequiredService<RoleManager<ApplicationRole>>(),
-            services.GetRequiredService<DemoDataSeeder>(),
-            services.GetRequiredService<ReferenceDataReader>(),
-            Options.Create(options)).SeedAsync(Cancellation);
+        await ActivatorUtilities
+            .CreateInstance<DatabaseSeeder>(scope.ServiceProvider, Options.Create(options))
+            .SeedAsync(Cancellation);
     }
 }

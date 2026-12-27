@@ -1,10 +1,8 @@
 using System.Globalization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Nexus.Application.Common;
 using Nexus.Application.Features.Dashboard;
-using Nexus.Application.Features.Directory;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
 using Nexus.Infrastructure.Persistence;
@@ -25,14 +23,9 @@ public sealed class DemoOrganization : IAsyncLifetime
     {
         await Host.InitializeAsync();
         await using var scope = Host.Services.CreateAsyncScope();
-        var services = scope.ServiceProvider;
-        await new DatabaseSeeder(
-            services.GetRequiredService<NexusDbContext>(),
-            services.GetRequiredService<UserManager<ApplicationUser>>(),
-            services.GetRequiredService<RoleManager<ApplicationRole>>(),
-            services.GetRequiredService<DemoDataSeeder>(),
-            services.GetRequiredService<ReferenceDataReader>(),
-            Options.Create(new SeedOptions { DemoPassword = BrowserClient.Password })).SeedAsync(CancellationToken.None);
+        await ActivatorUtilities
+            .CreateInstance<DatabaseSeeder>(scope.ServiceProvider, Options.Create(new SeedOptions { DemoPassword = BrowserClient.Password }))
+            .SeedAsync(CancellationToken.None);
     }
 
     public ValueTask DisposeAsync() => Host.DisposeAsync();
@@ -113,6 +106,37 @@ public sealed class DashboardNumbersTests(DemoOrganization demo)
         Assert.Equal(await CountAsync($"{visible} AND {Unfinished}"), summary.Open);
         Assert.Equal(await CountAsync($"{visible} AND {Unfinished} AND t.assignee_id IS NULL"), summary.Unassigned);
         Assert.Equal(await CountAsync($"{visible} AND {Unfinished} AND t.due_at < now()"), summary.Overdue);
+
+        // Targets are for the people who handle the ticket. A missed one belongs to the day of its deadline.
+        var handled = $"t.deleted_at IS NULL AND t.department_id IN ({DepartmentsOf(person)})";
+
+        if (person is "requester" or "owen.clarke")
+        {
+            Assert.Null(summary.SlaCompliance);
+            Assert.Null(summary.SlaBreached);
+            Assert.Equal(0, await ListedAsync(browser, "sla=Breached&sla=AtRisk&sla=OnTrack&sla=Paused"));
+        }
+        else
+        {
+            var met = ("s.completed_at", "s.breached_at IS NULL");
+            var missed = ("s.due_at", "(s.breached_at IS NOT NULL OR (s.completed_at IS NULL AND s.due_at <= now()))");
+            string During((string Column, string Condition) target) =>
+                $"{target.Condition} AND ({target.Column} {Local})::date BETWEEN {first} AND {last}";
+            string Earlier((string Column, string Condition) target) =>
+                $"{target.Condition} AND ({target.Column} {Local})::date {before} AND ({target.Column} {Local}) {elapsed}";
+            Task<long> TargetsAsync(string condition) => ScalarAsync<long>(
+                $"SELECT count(*) FROM nexus.sla_tracking s JOIN nexus.tickets t ON t.id = s.ticket_id WHERE {handled} AND {condition}");
+
+            Assert.Equal(
+                (await TargetsAsync(During(met)), await TargetsAsync(During(missed)),
+                    await TargetsAsync(Earlier(met)), await TargetsAsync(Earlier(missed))),
+                ((long)summary.SlaCompliance!.Current.Met, (long)summary.SlaCompliance.Current.Missed,
+                    (long)summary.SlaCompliance.Previous.Met, (long)summary.SlaCompliance.Previous.Missed));
+
+            var breached = "EXISTS (SELECT 1 FROM nexus.sla_tracking s WHERE s.ticket_id = t.id AND s.completed_at IS NULL AND s.due_at <= now())";
+            Assert.Equal(await CountAsync($"{handled} AND {breached}"), summary.SlaBreached);
+            Assert.Equal(summary.SlaBreached, await ListedAsync(browser, "sla=Breached"));
+        }
 
         Assert.Equal(summary.Created.Current, await ListedAsync(browser, createdFilter));
         Assert.Equal(summary.Resolved.Current, await ListedAsync(browser, $"resolvedFrom={from:yyyy-MM-dd}&resolvedTo={to:yyyy-MM-dd}"));

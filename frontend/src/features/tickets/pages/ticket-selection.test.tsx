@@ -125,6 +125,7 @@ describe('Selected tickets', () => {
         teamId: [],
         categoryId: [],
         tag: [],
+        sla: [],
         assignee: ['none'],
         dueSoon: true,
         createdFrom: '2027-01-01',

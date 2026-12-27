@@ -88,6 +88,9 @@ public sealed class NexusApiFactory : WebApplicationFactory<Program>, IAsyncLife
         // Every test shares one address, so the limit is raised here and has a test of its own.
         builder.UseSetting("RateLimiting:CredentialAttemptsPerMinute", "100000");
 
+        // Tests that are about the background jobs start them themselves, so that nothing changes under the others.
+        builder.UseSetting("Automation:Enabled", "false");
+
         builder.ConfigureTestServices(services =>
             services.AddControllers().AddApplicationPart(typeof(ProbeController).Assembly));
     }

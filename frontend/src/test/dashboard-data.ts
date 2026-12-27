@@ -7,9 +7,11 @@ export const summary = {
   created: { current: 31, previous: 12 },
   resolved: { current: 8, previous: 9 },
   averageResolutionMinutes: { current: 3024, previous: null },
+  slaCompliance: { current: { met: 42, missed: 8 }, previous: { met: 9, missed: 1 } },
   open: 25,
   unassigned: 7,
   overdue: 2,
+  slaBreached: 3,
   calculatedAt: '2027-01-30T09:00:00Z',
 };
 

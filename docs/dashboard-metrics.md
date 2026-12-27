@@ -7,7 +7,7 @@ Every number on the Overview page has one definition, written here. All of them 
 | Report | Covers |
 | --- | --- |
 | Key figures, trends, breakdowns, recent activity | Every ticket the viewer may see: those of their departments, and those they asked for |
-| Team workload, agent performance | Only departments where the viewer works. A manager in IT who asks Finance for something does not see how busy Finance is |
+| Team workload, agent performance, everything about the SLA | Only departments where the viewer works. A manager in IT who asks Finance for something does not see how busy Finance is |
 
 Agent performance also requires `reports.read`, which Managers and Administrators have. Deleted tickets count nowhere. Activity leaves out internal notes for people who may not read them.
 
@@ -32,6 +32,7 @@ On the day the clocks change, a day has 23 or 25 hours. The hour that repeats in
 | Resolved | Tickets whose current resolution falls in the period, whenever they were opened. Closing keeps the resolution. Reopening removes it, so the ticket stops counting until it is resolved again, and then counts on the later day |
 | Average time to resolve | Mean time from opening to that resolution, in calendar time: nights, weekends and waiting for the requester included |
 | By status, priority, department | The tickets opened in the period, split by what they are **now**. Each split adds up to the total |
+| SLA compliance | Targets met, as a share of targets that were met or missed. First response and resolution count separately. A target is met on the day it was completed in time, and missed on the day of its deadline, whether it has been completed since or not. Rounded down, so 100% means none was missed |
 | Comparison | The same number of days immediately before. While the period is still running, only up to the same time of day, so a morning is not compared with a whole day |
 | Agent performance: resolved, average time | The resolutions above, credited to whoever owned the ticket at that moment. Later reassignment changes nothing. A ticket resolved without an owner is credited to nobody. The ten agents who resolved most are listed |
 
@@ -45,12 +46,25 @@ These do not depend on the chosen period.
 | --- | --- |
 | Open | Neither resolved nor closed. This is wider than the status Open |
 | Unassigned | Open, and without an owner |
-| Overdue | Open, and past the due date. Tickets without a due date are never overdue |
+| Overdue | Open, and past the due date that somebody entered. Tickets without a due date are never overdue |
+| SLA breached | Open, and past the deadline of a target that is not completed |
 | Urgent | Open, with critical or high priority |
-| Upcoming deadlines | Open, and due within the next seven days |
+| Upcoming due dates | Open, and due within the next seven days. Requesters see it as "Upcoming deadlines" |
+| Next SLA deadlines | Targets whose clock is running, by deadline |
+
+**Overdue and SLA breached are independent.** The due date is a promise that a person made for one ticket. An SLA deadline comes from the policy of its department. A ticket can be past either, both or none, and one never changes the other.
 
 ## How fresh
 
 Numbers are kept for up to 60 seconds, and the browser keeps them as long again. Somebody who resolves a ticket and returns at once can still see the old count, while the list behind it is already right. Ticket lists and recent activity on the page are never kept on the server. Every report says when it was calculated in `calculatedAt`.
 
-SLA compliance and breaches arrive with the SLA engine in Phase 6.
+## How the SLA is measured
+
+- **Time** is working time in the business hours of the policy, in the time zone of the organisation. A period belongs to the day it begins. A holiday cancels the periods that begin on it, not the end of a night shift from the evening before. When the clocks change, the hours that really pass are counted.
+- **Policy.** The one of the ticket's department, otherwise the general one. A policy can leave out a target or a priority, which is then not measured.
+- **First response** runs from the opening until somebody other than the requester replies publicly, or the ticket is resolved. It never starts again.
+- **Resolution** runs until the ticket is resolved. It stands still while the ticket waits for the requester, and goes on while it waits internally. Reopening continues where it stopped.
+- **Changes.** A new priority, department, policy or timetable applies at once. Working time already used stays used. A missed target stays missed, with the deadline it had.
+- **At risk** begins when the share set in the policy, 80% at first, has been used.
+- **Countdowns** show time on the clock, not working time, because that is what tells somebody when to look again. Only a paused target shows the working time that is left.
+- **Tickets that are older than the policy** are measured from the moment it first covered them.

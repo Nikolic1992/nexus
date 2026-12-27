@@ -42,6 +42,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Longer than the wait in setup.ts, so that a failure says what was missing and not just that time ran out.
+    testTimeout: 30_000,
     restoreMocks: true,
     unstubGlobals: true,
   },

@@ -19,21 +19,33 @@ public sealed record ComparedCount(int Current, int Previous);
 /// <param name="Previous">The same for the days before.</param>
 public sealed record ComparedDuration(double? Current, double? Previous);
 
+/// <param name="Met">Targets completed in time, by the day they were completed.</param>
+/// <param name="Missed">Targets whose deadline passed first, by the day of the deadline.</param>
+public sealed record SlaCount(int Met, int Missed);
+
+public sealed record ComparedCompliance(SlaCount Current, SlaCount Previous);
+
 /// <param name="Created">Tickets opened in the period.</param>
 /// <param name="Resolved">Tickets whose present resolution falls into the period.</param>
 /// <param name="AverageResolutionMinutes">Of the resolved tickets.</param>
+/// <param name="SlaCompliance">
+/// Targets that were decided in the period. Null for people who work in no department.
+/// </param>
 /// <param name="Open">Tickets that are neither resolved nor closed now, whenever they were opened.</param>
 /// <param name="Unassigned">Open tickets without an assignee.</param>
 /// <param name="Overdue">Open tickets whose due date has passed.</param>
+/// <param name="SlaBreached">Open tickets with a missed target that is still to be met. Null like the compliance.</param>
 /// <param name="CalculatedAt">Reports are cached for a minute.</param>
 public sealed record DashboardSummary(
     PeriodInfo Period,
     ComparedCount Created,
     ComparedCount Resolved,
     ComparedDuration AverageResolutionMinutes,
+    ComparedCompliance? SlaCompliance,
     int Open,
     int Unassigned,
     int Overdue,
+    int? SlaBreached,
     DateTimeOffset CalculatedAt);
 
 /// <param name="From">First day of this step.</param>
@@ -88,10 +100,11 @@ public sealed record DashboardPerformance(
 
 public sealed record ActivityTicket(Guid Id, string Number, string Subject);
 
+/// <param name="Actor">Null for what NEXUS did by itself.</param>
 public sealed record DashboardActivityItem(
     Guid Id,
     ActivityTicket Ticket,
-    PersonReference Actor,
+    PersonReference? Actor,
     TicketAction Action,
     bool IsInternal,
     IReadOnlyList<TicketChange> Changes,

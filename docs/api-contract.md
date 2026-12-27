@@ -60,7 +60,11 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 | **5, live** | `GET`, `POST /tickets/export` (streamed CSV) | `tickets.read` |
 | **5, live** | `GET /queues` | `tickets.read`, scoped |
 | **5, live** | `GET`, `POST /saved-views`; `PUT`, `DELETE /saved-views/{id}` | `tickets.read`, own views |
-| 6 | `/sla/policies`, `/sla/business-hours`, `/workflow-rules` | `sla.manage` |
+| **6, live** | `GET`, `POST /sla/policies`; `GET`, `PUT`, `DELETE /sla/policies/{id}` | `sla.manage` |
+| **6, live** | `GET`, `POST /sla/business-hours`; `GET`, `PUT`, `DELETE /sla/business-hours/{id}` | `sla.manage` |
+| **6, live** | `POST /sla/business-hours/{id}/holidays`, `DELETE …/holidays/{holidayId}` | `sla.manage` |
+| **6, live** | `GET`, `POST /workflow-rules`; `GET`, `PUT`, `DELETE /workflow-rules/{id}` | `sla.manage` |
+| **6, live** | `GET /workflow-rules/{id}/executions` | `sla.manage` |
 | 8 | `/notifications`, `/notifications/preferences` | Signed in |
 | 8 | `/users`, `/admin/roles`, `/admin/audit-log`, `/admin/settings` | `users.manage`, `settings.manage` |
 | 8 | Writes on `/departments` and `/teams` | `departments.manage` |
@@ -102,15 +106,16 @@ A permission alone is not enough to work on a ticket: the caller must also work 
 
 | Topic | Rule |
 | --- | --- |
-| List filters | `status`, `priority`, `departmentId`, `teamId`, `categoryId`, `tag` and `assignee` can be repeated. `requester`, `watching=true`, `overdue=true`, `dueSoon=true` (the next seven days) and the days below cannot. `assignee` accepts `me` and `none`, `teamId` accepts `none`, `requester` accepts `me` |
+| List filters | `status`, `priority`, `departmentId`, `teamId`, `categoryId`, `tag`, `assignee` and `sla` (`Breached`, `AtRisk`, `OnTrack`, `Paused`) can be repeated. `requester`, `watching=true`, `overdue=true`, `dueSoon=true` (the next seven days) and the days below cannot. `assignee` accepts `me` and `none`, `teamId` accepts `none`, `requester` accepts `me` |
 | Days | `createdFrom`, `createdTo`, `resolvedFrom` and `resolvedTo` take days such as `2027-01-31`, first and last included, in the organisation's time zone |
-| Sort fields | `number`, `subject`, `status`, `priority`, `department`, `requester`, `assignee`, `dueAt`, `createdAt`, `updatedAt` |
+| Sort fields | `number`, `subject`, `status`, `priority`, `department`, `requester`, `assignee`, `dueAt`, `slaDueAt`, `createdAt`, `updatedAt` |
 | `search` | Every word must begin a word of the subject or description. A ticket number such as `NEX-000128` finds that ticket, and puts it first unless `sort` says otherwise |
 | Create | `requesterId`, `teamId`, `assigneeId`, `dueAt` and `tags` return 400 unless the caller works in the department. `departments[].worksHere` says where that is |
 | Assign | Also transfers between teams and departments. Send the complete placement: a missing team or assignee is cleared. A new department clears the category. The answer is 204 when the caller can no longer see the ticket |
 | Closed tickets | Read-only until reopened: 422 `ticket.closed` |
 | Comments | `isInternal: true` writes a note that only people working in the department can read. Comments do not change `version`, and notes do not change `updatedAt`, which a requester could notice |
-| History | Entries about notes, their files and related tickets are left out for people who may not see them |
+| History | Entries about notes, their files, related tickets, deadlines, rules and escalations are left out for people who may not see them. `actor` is null for what NEXUS did by itself |
+| `sla` | In a list, the target to look at first. In a ticket, both targets. Null for people who do not work in the ticket's department, whom the filter and the sort order tell nothing either |
 | Attachments | `multipart/form-data` with `file`, and either `commentId` for a file on your own message or `isInternal=true` for an internal one. Limits and formats are in [ADR 0008](adr/0008-attachment-storage.md) |
 
 | `code` | Status | Meaning |
@@ -123,6 +128,21 @@ A permission alone is not enough to work on a ticket: the caller must also work 
 | `ticket.closed` | 422 | Reopen the ticket first |
 | `ticket.related_to_itself` | 422 | A ticket cannot be linked to itself |
 | `bulk.too_many_tickets` | 422 | More than 500 tickets match the filter. Nothing was changed |
+
+### SLA and workflow rules
+
+A list item has `"sla": { "state": "AtRisk", "kind": "Resolution", "dueAt": "…", "remainingMinutes": null }`. In a ticket, `sla` is a list of targets, which also have `targetMinutes`, `completedAt` and `isMissed`, and a `state` of null once they are completed. `remainingMinutes` is the working time left while the clock is paused; there is no `dueAt` then. [How the SLA is measured](dashboard-metrics.md#how-the-sla-is-measured) defines the rest.
+
+| Topic | Rule |
+| --- | --- |
+| Policy | `name`, `departmentId` (null for all departments without their own), `businessHoursId`, `warningPercent` from 1 to 99, `targets` for each priority in minutes of working time, and up to 10 `escalations`. An escalation has `kind`, `trigger` (`Approaching` or `Breached`), and a `teamId`, a `priority` or both. It only ever raises a priority |
+| Business hours | `periods` such as `{ "day": "Monday", "opensAt": "22:00:00", "closesAt": "06:00:00" }`. One that ends before it begins ends on the next day, and 00:00 to 00:00 is a whole day. Up to 28 periods and 400 holidays |
+| Workflow rule | Conditions `departmentId`, `categoryId`, `priorities`; actions `teamId`, `assigneeId`, `setPriority`. At least one of each. Rules run by `position`, so the last one has the last word. A rule never moves a ticket to another department |
+| Changes | `PUT` replaces everything and needs `version`; `DELETE` takes `?version=`. Adding or removing a holiday raises the version of its business hours |
+| `problem` | Why a rule or an escalation cannot work at present, for example because its team was deactivated. Otherwise null |
+| Executions | What a rule did, newest first: `Applied`, `Unchanged` or `Failed` with `detail`. `ticket` is null when the caller cannot see it |
+
+`business_hours.in_use` (422) means that a policy still uses the hours that were to be deleted.
 
 ### Bulk changes
 
@@ -156,7 +176,7 @@ A permission alone is not enough to work on a ticket: the caller must also work 
 | `GET /tickets/export` | Everything that matches the filters and `sort` of `GET /tickets`. `page` and `pageSize` are refused |
 | `POST /tickets/export` with `{ "ids": […], "sort": "…" }` | These 1 to 500 tickets. Any that the caller cannot see are left out |
 
-The answer is UTF-8 CSV with a byte order mark, as RFC 4180 describes it. Times are in the organisation's time zone, which the headings name. Cells that a spreadsheet would read as a formula start with `'`. The statuses `PendingCustomer` and `PendingInternal` appear as "Pending customer" and "Pending internal"; the interface words them as "Waiting for requester" and "Waiting internally".
+The answer is UTF-8 CSV with a byte order mark, as RFC 4180 describes it. Times are in the organisation's time zone, which the headings name. The SLA deadline is the last column, and empty where the caller does not work on the ticket. Cells that a spreadsheet would read as a formula start with `'`. The statuses `PendingCustomer` and `PendingInternal` appear as "Pending customer" and "Pending internal"; the interface words them as "Waiting for requester" and "Waiting internally".
 
 The file is written while it is read. If that fails, the connection breaks without completing the response, so a client must treat a transfer error as "no file". One person can run two exports at a time; a third gets 429.
 
@@ -184,13 +204,16 @@ The answer repeats the period as the server understood it. `from` and `to` can b
   "created": { "current": 31, "previous": 12 },
   "resolved": { "current": 8, "previous": 9 },
   "averageResolutionMinutes": { "current": 3024, "previous": null },
+  "slaCompliance": { "current": { "met": 42, "missed": 8 }, "previous": { "met": 9, "missed": 1 } },
   "open": 25,
   "unassigned": 7,
   "overdue": 2,
+  "slaBreached": 3,
   "calculatedAt": "2027-01-30T09:00:00Z"
 }
 ```
 
 - An average is `null` when nothing was resolved.
+- `slaCompliance` and `slaBreached` are `null` for people who work in no department.
 - `trends.bucketSize` is `Hour`, `Day`, `Week` or `Month`. Each point has its first and last day, and `startsAt`, the exact moment it begins. Only `startsAt` tells the two equal hours of an autumn night apart.
 - `performance.departmentIds` are the departments that were counted. Use them with `assignee` to list what an agent has open.

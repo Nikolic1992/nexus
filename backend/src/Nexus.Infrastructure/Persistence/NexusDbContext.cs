@@ -54,6 +54,18 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options)
 
     public DbSet<SavedView> SavedViews => Set<SavedView>();
 
+    public DbSet<BusinessHours> BusinessHours => Set<BusinessHours>();
+
+    public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();
+
+    public DbSet<SlaTracking> SlaTracking => Set<SlaTracking>();
+
+    public DbSet<WorkflowRule> WorkflowRules => Set<WorkflowRule>();
+
+    public DbSet<WorkflowExecution> WorkflowExecutions => Set<WorkflowExecution>();
+
+    public DbSet<AutomationEvent> AutomationEvents => Set<AutomationEvent>();
+
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();

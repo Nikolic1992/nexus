@@ -2,6 +2,8 @@ import { Avatar } from '@/components/avatar';
 import { dataTableColumns } from '@/components/data-table/features';
 import { Timestamp } from '@/components/timestamp';
 import type { TicketListItem } from '../schemas/ticket.schemas';
+import { slaKindLabels } from '../sla';
+import { SlaCountdown } from './sla-countdown';
 import { SubjectCell } from './subject-cell';
 import { DueDate, PriorityMark, TicketStatusBadge } from './ticket-badges';
 
@@ -29,9 +31,26 @@ export const ticketColumns = helper.columns([
     sortDescFirst: true,
     cell: ({ getValue }) => <PriorityMark priority={getValue()} />,
   }),
+  helper.accessor('sla', {
+    id: 'slaDueAt',
+    header: 'SLA',
+    meta: { label: 'SLA', from: 896 },
+    size: 150,
+    cell: ({ getValue }) => {
+      const sla = getValue();
+      return sla ? (
+        <>
+          <SlaCountdown sla={sla} />
+          <span className="block truncate text-xs text-muted-foreground">{slaKindLabels[sla.kind]}</span>
+        </>
+      ) : (
+        <span className="text-muted-foreground">–</span>
+      );
+    },
+  }),
   helper.accessor('requester', {
     header: 'Requester',
-    meta: { label: 'Requester', from: 1184 },
+    meta: { label: 'Requester', from: 1360 },
     size: 150,
     cell: ({ getValue }) => <span className="block truncate">{getValue().displayName}</span>,
   }),
@@ -53,7 +72,7 @@ export const ticketColumns = helper.columns([
   }),
   helper.accessor('department', {
     header: 'Department',
-    meta: { label: 'Department', from: 1360 },
+    meta: { label: 'Department', from: 1520 },
     size: 160,
     cell: ({ row: { original } }) => (
       <>
@@ -66,7 +85,7 @@ export const ticketColumns = helper.columns([
   }),
   helper.accessor('dueAt', {
     header: 'Due',
-    meta: { label: 'Due', from: 896 },
+    meta: { label: 'Due', from: 1040 },
     size: 160,
     cell: ({ row: { original } }) => (
       <span className="block truncate">
@@ -83,7 +102,7 @@ export const ticketColumns = helper.columns([
   }),
   helper.accessor('updatedAt', {
     header: 'Updated',
-    meta: { label: 'Updated', from: 896 },
+    meta: { label: 'Updated', from: 1184 },
     size: 120,
     sortDescFirst: true,
     cell: ({ getValue }) => <Timestamp value={getValue()} className="block truncate text-muted-foreground" />,

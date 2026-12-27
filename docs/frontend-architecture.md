@@ -13,7 +13,7 @@ src/features/<name>/
   components/  pages/
 ```
 
-Features may import from `lib` and `components`. They do not import from each other's internals; `features/auth` and `features/directory` are the two that others build on. `features/dashboard` also builds on `features/tickets`, because its numbers are links to the ticket list: `ticketListPath(filters)` writes their addresses. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
+Features may import from `lib` and `components`. They do not import from each other's internals; `features/auth` and `features/directory` are the two that others build on. `features/dashboard` also builds on `features/tickets`, because its numbers are links to the ticket list: `ticketListPath(filters)` writes their addresses. `features/sla`, the management of policies, hours and rules, takes priorities and SLA wording from there. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
 
 `features/tickets` is the fullest example of this structure. `features/directory` holds what several features need to choose from: departments, teams, categories, tags and people. The examples below are shortened.
 
@@ -167,6 +167,8 @@ export function CreateTicketForm({ onCreated }: { onCreated: (id: string) => voi
 
 `useAppForm` in `components/form` comes from TanStack's own `createFormHook`. It registers shared fields (`TextField`, `TextAreaField`, `SelectField`, `TagsField`, `PasswordField`, `SubmitButton`) without hiding the library's API. `serverErrors(error)` produces the argument for `setErrorMap` shown above. `Form` prevents the page reload and moves focus to the first invalid field. Each field links its message through `aria-describedby`, and the submit button is disabled while a submission is running. It takes the focus only once the click is complete: leaving a field removes its message, which would move the button away from under the pointer. The sign-in, registration and account pages are working examples.
 
+A message about a group of fields, such as "Enter at least one target", belongs to the group and not to an input. TanStack Form keeps it, and refuses to submit, until the group itself changes. Submit such forms with `submitAfresh(form)`, which drops old messages first.
+
 ## Tables: TanStack Table 9, server-driven
 
 Every list uses `components/data-table`. A page brings the columns, the query and the actions:
@@ -194,6 +196,14 @@ const model = useDataTable({ id: 'tickets', columns: ticketColumns, rows, getRow
 - Search input is debounced by 300 ms before it reaches the key. The replaced request is cancelled through its `AbortSignal`.
 - Set `sortDescFirst` on dates and priorities. The other columns begin in ascending order.
 
+- **Columns made in a component** go into `useState(() => …)`. New ones on every render rebuild every cell, and the button that opened a dialog is gone when the focus should return to it.
+
+### Management pages
+
+`features/sla` has three lists that work alike. `ManagedPage` holds what they share, and `useManagedList()` keeps page and order in the address. `useVersionedSave()` handles a conflict: nothing is saved, the typed text stays, and the user either replaces the other version knowingly or loads it. Phase 8 can use the same parts for users and teams.
+
+`RequirePermission` around the routes explains a missing permission instead of showing failed requests. The API refuses in any case.
+
 ### Bulk changes, exports and saved views
 
 - `BulkDialog` counts what matches again before it asks, and lists every refused ticket with its reason afterwards. It keeps the tickets and versions from the moment it opened.
@@ -203,6 +213,12 @@ const model = useDataTable({ id: 'tickets', columns: ticketColumns, rows, getRow
 ### Global search
 
 `GlobalSearch` in the top bar opens with a click or Ctrl/⌘ K. It asks the ticket list for eight results, so the same visibility applies. Results of an earlier text are faded and cannot be opened: Enter then searches the list for what is in the field.
+
+## SLA countdowns
+
+- `useNow()` gives all countdowns one shared 15-second clock, which stops when none is on screen.
+- `currentState()` turns a target into "Breached" as soon as its deadline passes, without waiting for the server.
+- `SlaCountdown` always has an icon and a word for the state, so it does not depend on colour. `sla: null` means that this person is not told, and nothing is shown.
 
 ## Dashboard and charts
 

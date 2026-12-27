@@ -55,6 +55,8 @@ describe('Saved views', () => {
     await waitFor(() => {
       expect(router.state.location.search).toBe('?saved=v1&view=unassigned&priority=Critical&sort=dueAt');
     });
+    // The address changes a moment before the page is drawn again.
+    expect(await screen.findByRole('button', { name: 'Saved views, Urgent open' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Overdue' }));
     expect(await screen.findByText('changed')).toBeInTheDocument();
     await openMenu(/^Saved views, Urgent/);
