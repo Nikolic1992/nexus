@@ -26,14 +26,14 @@ export function useVersionedSave<TItem extends { id: string; version: number }, 
   const [base, setBase] = useState(item);
   const [theirs, setTheirs] = useState<TItem>();
 
-  /** Rejects with what the form has to show. Resolves with false when there was a conflict. */
-  async function submit(body: TBody): Promise<boolean> {
+  /** Rejects with what the form has to show. Resolves with nothing when there was a conflict. */
+  async function submit(body: TBody): Promise<TItem | undefined> {
     try {
       const saved = await save.mutateAsync({ base, body });
       // An editor that stays open goes on from here.
       if (base) setBase(saved);
       setTheirs(undefined);
-      return true;
+      return saved;
     } catch (error) {
       if (!base || !(error instanceof ApiError && error.code === 'concurrency.conflict')) throw error;
       // It may be gone altogether. Then that is what there is to say.
@@ -42,7 +42,7 @@ export function useVersionedSave<TItem extends { id: string; version: number }, 
       setBase(latest);
       setTheirs(latest);
       save.reset();
-      return false;
+      return undefined;
     }
   }
 

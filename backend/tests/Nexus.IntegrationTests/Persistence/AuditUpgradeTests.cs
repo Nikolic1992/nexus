@@ -97,9 +97,10 @@ public sealed class AuditUpgradeTests
                 .Join(db.Roles, p => p.RoleId, r => r.Id, (p, r) => new { r.Name, p.Permission })
                 .ToListAsync(Cancellation);
             string[] old = ["sla.manage", "tickets.create", "tickets.read"];
-            Assert.Equal(old, permissions.Where(p => p.Name == Roles.Manager).Select(p => p.Permission).Order());
-            Assert.Equal(["audit.read", "operations.manage", .. old], permissions.Where(p => p.Name == Roles.Admin).Select(p => p.Permission).Order());
-            Assert.Equal(["audit.read", "operations.manage", .. old], permissions.Where(p => p.Name == Roles.SuperAdmin).Select(p => p.Permission).Order());
+            // The permission of Phase 8b comes with its own migration.
+            Assert.Equal(["knowledge.manage", .. old], permissions.Where(p => p.Name == Roles.Manager).Select(p => p.Permission).Order());
+            Assert.Equal(["audit.read", "knowledge.manage", "operations.manage", .. old], permissions.Where(p => p.Name == Roles.Admin).Select(p => p.Permission).Order());
+            Assert.Equal(["audit.read", "knowledge.manage", "operations.manage", .. old], permissions.Where(p => p.Name == Roles.SuperAdmin).Select(p => p.Permission).Order());
             return true;
         });
     }

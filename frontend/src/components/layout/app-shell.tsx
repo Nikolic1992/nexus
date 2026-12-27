@@ -104,7 +104,8 @@ export function AppShell({ permissions, search, notifications, accountMenu }: Ap
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
+        {/* Relative, or text that is only for screen readers would lengthen the page around this area. */}
+        <main id="main" tabIndex={-1} className="relative flex-1 overflow-y-auto outline-none">
           <Outlet />
         </main>
       </div>

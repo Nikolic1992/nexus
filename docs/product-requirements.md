@@ -18,11 +18,12 @@ Requests to internal departments arrive by email, chat and in person. Nobody can
 | --- | :-: | :-: | :-: | :-: | :-: |
 | `tickets.read`, `.create`, `.reopen` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `tickets.update`, `.assign`, `.close` | | ✓ | ✓ | ✓ | ✓ |
+| `knowledge.manage` | | ✓ | ✓ | ✓ | ✓ |
 | `reports.read` | | | ✓ | ✓ | ✓ |
 | `tickets.delete`, `users.manage`, `departments.manage`, `sla.manage`, `audit.read`, `operations.manage` | | | | ✓ | ✓ |
 | `settings.manage` | | | | | ✓ |
 
-These are the starting values. They live in the database, and whoever has `settings.manage` can change them on the Roles page; seeding again does not undo a change. SuperAdmin always has all of them. A permission says what someone may do, and the "Sees" column says to which tickets. `audit.read` works only for roles that see the whole organisation. `operations.manage` covers background work that failed.
+These are the starting values. They live in the database, and whoever has `settings.manage` can change them on the Roles page; seeding again does not undo a change. SuperAdmin always has all of them. A permission says what someone may do, and the "Sees" column says to which tickets and articles. `audit.read` works only for roles that see the whole organisation. `operations.manage` covers background work that failed.
 
 Self-registration always creates a Requester. Only an administrator can grant any other role.
 
@@ -40,6 +41,17 @@ Self-registration always creates a Requester. Only an administrator can grant an
 
 People hear about tickets assigned to them, changed priorities, replies, internal notes that mention them, approaching and missed SLA deadlines, and resolved tickets. Everybody can switch off each kind, and nobody hears about their own actions or about a ticket or note that they may not see. Requesters hear about priorities, public replies and resolutions of their own tickets. [ADR 0010](adr/0010-notifications.md) lists who hears about what.
 
+## Knowledge base
+
+Help articles answer common questions, so that a ticket is not needed. Everybody who is signed in reads what is published.
+
+- With `knowledge.manage`, people write, publish and delete articles of the departments they work in. Articles for the whole organisation are written by Admins and SuperAdmins. Moving an article needs the right to both departments.
+- A draft exists only for those who can change it. Nobody else finds it in a list, a search, a suggestion, a number or by its address.
+- Articles are written in a small part of Markdown. HTML and scripts in them are shown as text.
+- While somebody writes the subject of a ticket, matching articles are suggested. That never gets in the way of sending the ticket.
+
+[ADR 0012](adr/0012-knowledge-base.md) has the details.
+
 ## Scope
 
 1. **Tickets**: create, edit, assign, transfer, comment, note, resolve, close, reopen, watch, bulk update, attach files.
@@ -49,6 +61,7 @@ People hear about tickets assigned to them, changed priorities, replies, interna
 5. **Notifications**: in-app, with per-user preferences.
 6. **Administration**: users, roles, departments, teams, categories, SLA policies, settings, audit log.
 7. **Reports**: the work of departments, teams, categories and agents over a period.
+8. **Knowledge base**: help articles with drafts, search and suggestions for new tickets.
 
 **Not in the first version:** email delivery, a visual workflow editor, multiple organisations, native mobile apps, single sign-on.
 

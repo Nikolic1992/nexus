@@ -4,9 +4,12 @@ import { directoryQueries } from '@/features/directory/queries/directory.options
 
 export function DepartmentFilter({
   value = '',
+  otherOption,
   onChange,
 }: {
   value: string | undefined;
+  /** For what belongs to no department. */
+  otherOption?: { value: string; label: string };
   onChange: (value: string[]) => void;
 }) {
   const { data: departments } = useQuery(directoryQueries.departments());
@@ -21,15 +24,17 @@ export function DepartmentFilter({
       }}
     >
       <option value="">All departments</option>
+      {otherOption && <option value={otherOption.value}>{otherOption.label}</option>}
       {departments?.map(({ id, name }) => (
         <option key={id} value={id}>
           {name}
         </option>
       ))}
       {/* An inactive one is not on offer, but a link can still ask for it. */}
-      {departments && value !== '' && !departments.some(({ id }) => id === value) && (
-        <option value={value}>One that is not active</option>
-      )}
+      {departments &&
+        value !== '' &&
+        value !== otherOption?.value &&
+        !departments.some(({ id }) => id === value) && <option value={value}>One that is not active</option>}
     </NativeSelect>
   );
 }

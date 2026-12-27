@@ -64,6 +64,7 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<NexusDbContext>());
         services.AddScoped<IIdempotentExecutor, IdempotentExecutor>();
         services.AddScoped<ITicketSql, TicketSql>();
+        services.AddSingleton<IArticleSql, ArticleSql>();
         services.AddScoped<IAutomationSql, AutomationSql>();
         services.AddScoped<IQueueSql, QueueSql>();
         services.AddScoped<IAdministrationSql, AdministrationSql>();

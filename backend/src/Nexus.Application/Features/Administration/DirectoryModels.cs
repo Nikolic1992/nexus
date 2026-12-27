@@ -46,9 +46,10 @@ public sealed record TeamMemberItem(Guid Id, string DisplayName, string Email, s
 /// <param name="WorkflowRules">Name the department as a condition and stop working.</param>
 /// <param name="SlaPolicies">Made for it. They stay and measure nothing new.</param>
 /// <param name="SavedViews">Of anybody, that filter by it. They keep working.</param>
+/// <param name="Articles">Help articles that the caller can see. They stay as they are.</param>
 /// <param name="Blocker">Why it cannot be deactivated now, or null.</param>
 public sealed record DepartmentImpact(
-    int OpenTickets, int People, int WorkflowRules, int SlaPolicies, int SavedViews, string? Blocker);
+    int OpenTickets, int People, int WorkflowRules, int SlaPolicies, int SavedViews, int Articles, string? Blocker);
 
 /// <param name="PeopleLosingDepartment">Are in no other active team there, and no longer see its tickets.</param>
 /// <param name="TicketsReleased">Open tickets of the department that those people have and will lose.</param>
@@ -63,7 +64,8 @@ public sealed record TeamImpact(
     string? Blocker);
 
 /// <param name="OpenTickets">Keep the category.</param>
-public sealed record CategoryImpact(int OpenTickets, int WorkflowRules, int SavedViews);
+/// <param name="Articles">Help articles that the caller can see. They keep it too.</param>
+public sealed record CategoryImpact(int OpenTickets, int WorkflowRules, int SavedViews, int Articles);
 
 /// <summary>What it means when somebody leaves a team.</summary>
 /// <param name="LosesDepartment">They are in no other active team there, and no longer see its tickets.</param>

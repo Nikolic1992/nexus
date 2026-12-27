@@ -18,6 +18,8 @@ interface ManagedPageProps<TRow extends RowData & { id: string }> {
   creation?: { label: string; onCreate: () => void };
   /** Other buttons beside the title. */
   actions?: ReactNode;
+  /** What a command that led here has to say. */
+  notice?: ReactNode;
   /** Filters above the table. */
   toolbar?: ReactNode;
   /** True when a filter hides something, so that an empty list says so. */
@@ -27,6 +29,8 @@ interface ManagedPageProps<TRow extends RowData & { id: string }> {
   columns: DataTableColumns<TRow>;
   query: UseQueryResult<{ items: TRow[]; page: number; pageSize: number; totalCount: number }>;
   list: ManagedListQuery;
+  /** Set for a list that can be sorted although it starts in an order that no column stands for. */
+  isSortable?: boolean;
   onListChange: (changes: Partial<ManagedListQuery>) => void;
   emptyTitle: string;
   emptyText: string;
@@ -42,12 +46,14 @@ export function ManagedPage<TRow extends RowData & { id: string }>({
   description,
   creation,
   actions,
+  notice,
   toolbar,
   isFiltered = false,
   tableId,
   columns,
   query,
   list,
+  isSortable = list.sort !== '',
   onListChange,
   emptyTitle,
   emptyText,
@@ -59,7 +65,7 @@ export function ManagedPage<TRow extends RowData & { id: string }>({
     rows: query.data?.items ?? none,
     getRowId: ({ id }) => id,
     sort: list.sort || undefined,
-    onSortChange: list.sort
+    onSortChange: isSortable
       ? (sort) => {
           onListChange({ sort });
         }
@@ -85,6 +91,7 @@ export function ManagedPage<TRow extends RowData & { id: string }>({
         </>
       }
     >
+      {notice}
       {toolbar && <div className="mb-3 flex flex-wrap items-center gap-2">{toolbar}</div>}
       <DataTable
         model={model}

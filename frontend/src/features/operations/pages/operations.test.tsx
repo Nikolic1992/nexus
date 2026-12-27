@@ -34,8 +34,8 @@ const work: FailedWork = {
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', { name }));
 
 describe('Audit log', () => {
-  function open(path = '/admin/audit-log') {
-    const api = stubTicketApi({ 'GET /admin/audit-log': () => page([entry]) }, superAdmin);
+  function open(path = '/admin/audit-log', shown = entry) {
+    const api = stubTicketApi({ 'GET /admin/audit-log': () => page([shown]) }, superAdmin);
     return { api, ...renderApp(path) };
   }
 
@@ -45,6 +45,24 @@ describe('Audit log', () => {
     const row = await screen.findByRole('row', { name: /Priya Nair/ });
     expect(row).toHaveTextContent('Priya Nairchanged the permissions ofAgent');
     expect(row).toHaveTextContent('Permission: Delete tickets');
+  });
+
+  it('says that a long text was changed, which it does not keep', async () => {
+    open('/admin/audit-log', {
+      ...entry,
+      action: 'article.changed',
+      entityType: 'Article',
+      entityName: 'Reset a password',
+      changes: [
+        { field: 'body', from: null, to: null },
+        { field: 'category', from: 'Hardware', to: null },
+      ],
+    });
+
+    const row = await screen.findByRole('row', { name: /Priya Nair/ });
+    expect(row).toHaveTextContent('changed the help articleReset a password');
+    expect(row).toHaveTextContent('Text: changed');
+    expect(row).toHaveTextContent('Category: Hardware removed');
   });
 
   it('is narrowed to a person and a record from its rows, and widened again', async () => {

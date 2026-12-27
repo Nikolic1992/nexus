@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import { ChevronRightIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useLocation, useMatches } from 'react-router';
@@ -27,7 +28,7 @@ export function Breadcrumbs({ permissions }: { permissions: readonly string[] })
           <Current>{item.label}</Current>
         ) : (
           <>
-            <li className="text-muted-foreground">
+            <li className="min-w-0 truncate text-muted-foreground">
               <Link
                 to={item.to}
                 className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -36,7 +37,7 @@ export function Breadcrumbs({ permissions }: { permissions: readonly string[] })
               </Link>
             </li>
             <Separator />
-            <Current>{crumb}</Current>
+            <Current className="shrink-0">{crumb}</Current>
           </>
         )}
       </ol>
@@ -48,9 +49,9 @@ function hasCrumb(handle: unknown): handle is RouteHandle {
   return typeof handle === 'object' && handle !== null && 'crumb' in handle;
 }
 
-function Current({ children }: { children: ReactNode }) {
+function Current({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <li aria-current="page" className="truncate font-medium">
+    <li aria-current="page" className={cn('truncate font-medium', className)}>
       {children}
     </li>
   );

@@ -31,7 +31,7 @@ const lists = {
   'GET /categories/overview': () => page([category]),
   'GET /admin/settings': () => Response.json(settings),
 };
-const noImpact = { openTickets: 0, workflowRules: 0, savedViews: 0 };
+const noImpact = { openTickets: 0, workflowRules: 0, savedViews: 0, articles: 0 };
 const conflict = () => problem(409, 'concurrency.conflict', 'This has changed');
 
 function open(path: string, routes: Parameters<typeof stubTicketApi>[0] = {}, who: CurrentUser = superAdmin) {
@@ -306,6 +306,22 @@ describe('Departments', () => {
     expect(editor.getByRole('link', { name: 'Show them' }).getAttribute('href')).toContain(
       `departmentId=${department.id}`,
     );
+  });
+
+  it('without tickets say what stays behind when they are deactivated', async () => {
+    open('/departments', {
+      [`GET /departments/${department.id}/impact`]: () =>
+        Response.json({ ...noImpact, people: 0, slaPolicies: 0, articles: 2, blocker: null }),
+    });
+
+    await press('IT Support');
+    const editor = await dialog();
+    await userEvent.click(editor.getByRole('checkbox', { name: 'Accepts new tickets' }));
+
+    expect(
+      await editor.findByText(/^2 help articles of this department can still be read/),
+    ).toBeInTheDocument();
+    expect(editor.getByRole('button', { name: 'Deactivate department' })).toBeEnabled();
   });
 
   it('are only looked at by those who work in them', async () => {

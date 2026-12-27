@@ -8,6 +8,7 @@ const permissionLabels: Record<string, string> = {
   'tickets.delete': 'Delete tickets',
   'tickets.close': 'Close tickets',
   'tickets.reopen': 'Reopen tickets',
+  'knowledge.manage': 'Write and publish help articles',
   'reports.read': 'View reports',
   'users.manage': 'Manage users',
   'departments.manage': 'Manage departments and teams',

@@ -7,6 +7,7 @@ import { SignedInArea } from '@/features/auth/components/signed-in-area';
 import { requireGuest, requireUser } from '@/features/auth/route-guards';
 import { readPeriod } from '@/features/dashboard/period';
 import { dashboardQueries } from '@/features/dashboard/queries/dashboard.options';
+import { articleQueries } from '@/features/knowledge/queries/article.options';
 import { systemStatusOptions } from '@/features/system/queries/system.options';
 import { TicketCrumb } from '@/features/tickets/components/ticket-crumb';
 import { readListSearch, toApiQuery } from '@/features/tickets/list-search';
@@ -126,6 +127,46 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                 const { TicketPage } = await import('@/features/tickets/pages/ticket-page');
                 return { Component: TicketPage };
               },
+            },
+            {
+              path: 'knowledge',
+              lazy: async () => {
+                const { ArticlesPage } = await import('@/features/knowledge/pages/articles-page');
+                return { Component: ArticlesPage };
+              },
+            },
+            {
+              path: 'knowledge/:articleId',
+              handle: { crumb: 'Article' } satisfies RouteHandle,
+              loader: ({ params: { articleId = '' } }) =>
+                preload(queryClient.query(articleQueries.article(articleId))),
+              lazy: async () => {
+                const { ArticlePage } = await import('@/features/knowledge/pages/article-page');
+                return { Component: ArticlePage };
+              },
+            },
+            {
+              element: <RequirePermission permission="knowledge.manage" />,
+              children: [
+                {
+                  path: 'knowledge/new',
+                  handle: { crumb: 'New article' } satisfies RouteHandle,
+                  lazy: async () => {
+                    const { ArticleEditorPage } =
+                      await import('@/features/knowledge/pages/article-editor-page');
+                    return { Component: ArticleEditorPage };
+                  },
+                },
+                {
+                  path: 'knowledge/:articleId/edit',
+                  handle: { crumb: 'Edit article' } satisfies RouteHandle,
+                  lazy: async () => {
+                    const { ArticleEditorPage } =
+                      await import('@/features/knowledge/pages/article-editor-page');
+                    return { Component: ArticleEditorPage };
+                  },
+                },
+              ],
             },
             {
               path: 'notifications',

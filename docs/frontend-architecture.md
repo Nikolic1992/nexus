@@ -15,7 +15,7 @@ src/features/<name>/
 
 Features may import from `lib` and `components`. They do not import from each other's internals; `features/auth` and `features/directory` are the two that others build on. `features/dashboard` and `features/reports` also build on `features/tickets`, because their numbers are links to the ticket list: `ticketListPath(filters)` writes their addresses. Reports take the period and the charts from the dashboard. `features/sla` takes priorities and SLA wording from tickets.
 
-`features/administration` manages users, roles, departments, teams, categories and settings, `features/operations` the audit log and failed work, and `features/notifications` the notification centre. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
+`features/administration` manages users, roles, departments, teams, categories and settings, `features/operations` the audit log and failed work, `features/notifications` the notification centre, and `features/knowledge` the help articles, whose suggestions the page for new tickets shows. ESLint enforces three rules: no `fetch` outside `lib/api/client.ts`, no inline `queryFn` in components, and no React Hook Form.
 
 `features/tickets` is the fullest example of this structure. `features/directory` holds what several features need to choose from: departments, teams, categories, tags and people. The examples below are shortened.
 
@@ -209,6 +209,13 @@ All lists that administrators manage work alike. What they share is in `componen
 Before something is deactivated, or somebody loses a role or a team, the dialog asks the server what that means and says it with numbers. The save button waits for the answer. When the server says that it would refuse, the reason is shown instead. `mayChange` and `mayGrant` decide what is offered; the interface has no rules of its own about who may do what.
 
 `RequirePermission` around the routes explains a missing permission instead of showing failed requests. The API refuses in any case.
+
+### Help articles
+
+- **Only `Markdown` may show the text of an article.** It builds React elements from a fixed list and never HTML ([ADR 0012](adr/0012-knowledge-base.md)). To support more of Markdown, add the element to `allowed` and to `components`, and an attempt to abuse it to `markdown.test.tsx`. Links go through `safeAddress`.
+- The library is loaded with the pages that show articles, not with the application.
+- `ArticleSuggestions` must not get in the way of a ticket: no retry, no error, no movement, no stop between two fields, and links in a new tab. `new-ticket-page.test.tsx` checks this.
+- `isSortable` on `ManagedPage` allows sorting in a list that starts in an order without a column, here by relevance.
 
 ### Bulk changes, exports and saved views
 

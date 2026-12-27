@@ -9,8 +9,8 @@ PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the p
 - Enums are stored as text with a check constraint, which keeps the data readable and safe from reordering.
 - Tenant-owned root tables carry `organization_id`, and their unique indexes start with it. Multi-tenancy then needs a query filter and row-level security, not a data migration.
 - Foreign keys use `RESTRICT` by default. `CASCADE` is reserved for rows that mean nothing without their parent, such as ticket tags and watchers.
-- Tickets are soft-deleted, because audit records refer to them. Departments, teams, categories and users are deactivated. Nothing else is soft-deleted.
-- What administrators edit has a `version`, compared and raised by each change: users, roles, organisations, departments, teams, categories, policies, business hours and rules.
+- Tickets are soft-deleted, because audit records refer to them. Departments, teams, categories and users are deactivated. Nothing else is soft-deleted; an article can be made a draft again instead.
+- What administrators edit has a `version`, compared and raised by each change: users, roles, organisations, departments, teams, categories, policies, business hours and rules. So do articles.
 
 ## Core model
 
@@ -40,6 +40,10 @@ erDiagram
   TAG ||--o{ TICKET_TAG : ""
   TICKET ||--o{ RELATED_TICKET : links
 
+  DEPARTMENT |o--o{ ARTICLE : "answers for"
+  TICKET_CATEGORY |o--o{ ARTICLE : classifies
+  USER ||--o{ ARTICLE : writes
+
   TICKET {
     uuid id PK
     uuid organization_id FK
@@ -64,6 +68,18 @@ erDiagram
     uuid author_id FK
     text body
     boolean is_internal
+  }
+  ARTICLE {
+    uuid id PK
+    uuid organization_id FK
+    text title
+    text body "Markdown, as typed"
+    uuid department_id FK "null for the whole organisation"
+    uuid category_id FK
+    text state "Draft or Published"
+    uuid author_id FK "of the first version"
+    timestamptz published_at "null for a draft"
+    int version "concurrency token"
   }
   REFRESH_TOKEN {
     uuid id PK
@@ -203,9 +219,10 @@ erDiagram
 - **Outbox message.** Also a queue, but delivered rows stay for a week. Then the clean-up removes them, together with old notifications and runs of rules, expired idempotency records and ended sessions ([ADR 0006](adr/0006-outbox-and-idempotency.md#clean-up)).
 - **Notification.** Holds no text. Subject and names are read from the ticket each time, through the visibility filter ([ADR 0010](adr/0010-notifications.md)). Without a preference, a kind is on.
 - **Ticket mention.** Who was named in an internal note. It hangs on the history entry of the note, which is what the outbox announces.
+- **Article.** Two check constraints keep it consistent: a category needs a department, and `published_at` is set exactly when the state is `Published`. That the category belongs to the department is checked by the application, inside the transaction. The body is hostile text and is made harmless where it is shown ([ADR 0012](adr/0012-knowledge-base.md)).
 - **Audit log.** A trigger refuses to change or delete rows. A test database has to be dropped, not emptied.
 
-## Indexes for tickets
+## Indexes
 
 | Index | Serves |
 | --- | --- |
@@ -224,10 +241,12 @@ erDiagram
 | `notifications (user_id, created_at DESC)` | The notification centre |
 | `notifications (user_id, created_at DESC)` where not read | The unread number, asked for every minute |
 | `notifications (created_at)` | Clean-up |
+| `articles (organization_id, updated_at DESC)` | The list of articles |
+| GIN on `articles.search_vector`, a stored generated column in which the title weighs more than the text | Searching and suggesting articles |
 | `audit_log (organization_id, occurred_at DESC)` | The audit log, newest first, also for a period |
 | `audit_log (entity_id, occurred_at DESC)` | What happened to one thing |
 | `audit_log (actor_id, occurred_at DESC)` | What one person did |
 
-The search column uses the `simple` configuration, because tickets arrive in several languages, and lower-cases with the ICU root collation. PostgreSQL's text search follows the server's character type, and under `C` it would treat "Štampač" and "štampač" as different words.
+The search columns use the `simple` configuration, because tickets arrive in several languages, and lower-case with the ICU root collation. PostgreSQL's text search follows the server's character type, and under `C` it would treat "Štampač" and "štampač" as different words.
 
-Each one was confirmed with `EXPLAIN (ANALYZE, BUFFERS)` on 100,000 tickets. [Performance](performance.md#indexes) says which were added, removed and rejected.
+Those for articles are new and small. Each of the others was confirmed with `EXPLAIN (ANALYZE, BUFFERS)` on 100,000 tickets. [Performance](performance.md#indexes) says which were added, removed and rejected.

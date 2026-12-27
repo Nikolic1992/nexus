@@ -57,7 +57,7 @@ public static class RoleRules
     {
         Roles.SuperAdmin or Roles.Admin => Permissions.All,
         Roles.Manager or Roles.Agent => [.. Permissions.All.Except(OrganizationWide)],
-        // Requesters see their own tickets only, and work on none.
+        // Requesters see their own tickets only, and work in no department: neither on tickets nor on articles.
         Roles.Requester => [Permissions.TicketsRead, Permissions.TicketsCreate, Permissions.TicketsReopen],
         _ => [],
     };

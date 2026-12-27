@@ -17,7 +17,14 @@ export const agent: CurrentUser = {
   id: AGENT_ID,
   displayName: 'Tomas Novak',
   roles: ['Agent'],
-  permissions: ['tickets.read', 'tickets.create', 'tickets.update', 'tickets.assign', 'tickets.close'],
+  permissions: [
+    'tickets.read',
+    'tickets.create',
+    'tickets.update',
+    'tickets.assign',
+    'tickets.close',
+    'knowledge.manage',
+  ],
 };
 
 export const ticket: TicketDetail = {
@@ -100,6 +107,7 @@ const reference: Record<string, unknown> = {
     { id: 'cat-inv', departmentId: 'dep-fin', name: 'Invoices' },
   ],
   '/tags': ['laptop', 'vpn'],
+  '/articles/suggestions': [],
   '/assignees': [
     { id: AGENT_ID, displayName: 'Tomas Novak' },
     { id: 'agent-2', displayName: 'Priya Nair' },

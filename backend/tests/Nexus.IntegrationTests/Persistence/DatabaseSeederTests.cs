@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Nexus.Application.Common;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
+using Nexus.Domain.Enums;
 using Nexus.Infrastructure.Persistence;
 using Nexus.IntegrationTests.Infrastructure;
 
@@ -60,14 +61,14 @@ public sealed class DatabaseSeederTests(NexusApiFactory factory)
         await using var host = new NexusApiFactory();
         await host.InitializeAsync();
         await SeedAsync(new SeedOptions { AdminEmail = BrowserClient.NewEmail(), AdminPassword = BrowserClient.Password }, host);
-        Assert.Equal((1, 0, 0), await CountAsync());
+        Assert.Equal((1, 0, 0, 0), await CountAsync());
 
         var demo = new SeedOptions { DemoPassword = BrowserClient.Password };
         await SeedAsync(demo, host);
         var seeded = await CountAsync();
         await SeedAsync(demo, host);
 
-        Assert.Equal((14, 15, 33), seeded);
+        Assert.Equal((14, 15, 33, 9), seeded);
         Assert.Equal(seeded, await CountAsync());
         await host.WithDbAsync(async db =>
         {
@@ -81,6 +82,15 @@ public sealed class DatabaseSeederTests(NexusApiFactory factory)
             Assert.False(await db.TicketHistory.AnyAsync(h => h.OccurredAt > DateTimeOffset.UtcNow, Cancellation));
             Assert.Empty(await db.OutboxMessages.ToListAsync(Cancellation));
             Assert.Empty(await db.AutomationEvents.ToListAsync(Cancellation));
+
+            var articles = await db.Articles.AsNoTracking().ToListAsync(Cancellation);
+            Assert.Equal(2, articles.Count(a => a.State == ArticleState.Draft));
+            Assert.Single(articles, a => a.DepartmentId is null);
+            Assert.All(articles, a =>
+            {
+                Assert.Equal(a.DepartmentId is null, a.CategoryId is null);
+                Assert.True(a.CreatedAt < DateTimeOffset.UtcNow.AddDays(-1) && a.UpdatedAt == a.CreatedAt, a.Title);
+            });
 
             // The invented past is settled, so the background job finds nothing to announce on its first pass.
             var now = DateTimeOffset.UtcNow;
@@ -97,10 +107,11 @@ public sealed class DatabaseSeederTests(NexusApiFactory factory)
         await agent.LoginAsync("agent@nexus.example");
         Assert.True((await agent.GetAsync<PagedResult<TicketListItem>>("/api/v1/tickets?assignee=me")).TotalCount > 3);
 
-        async Task<(int Users, int Members, int Tickets)> CountAsync() => await host.WithDbAsync(async db => (
+        async Task<(int Users, int Members, int Tickets, int Articles)> CountAsync() => await host.WithDbAsync(async db => (
             await db.Users.CountAsync(Cancellation),
             await db.TeamMembers.CountAsync(Cancellation),
-            await db.Tickets.CountAsync(Cancellation)));
+            await db.Tickets.CountAsync(Cancellation),
+            await db.Articles.CountAsync(Cancellation)));
     }
 
     [Fact]

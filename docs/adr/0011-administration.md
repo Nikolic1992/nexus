@@ -62,6 +62,7 @@ Departments, teams, categories and people are deactivated, never deleted. Before
 | **Person** deactivated, or without a role that works on tickets | Go back to their team without an assignee | Rules that assign to them stop working and say why | Keep working |
 | **Person** removed from a team | Those of the team go back to it. So do those of the department without a team, unless another team keeps the person there | Unchanged | Keep working |
 
+- Help articles keep their department and category ([ADR 0012](0012-knowledge-base.md#when-a-department-or-category-is-deactivated)).
 - Refusing protects the rule that every open ticket has somebody who sees it. Moving the tickets silently would hide a decision that a person should make; a bulk change does it in one step.
 - Each ticket that goes back gets an entry in its history. The audit log names their number.
 - A person who becomes a Requester leaves their teams. Otherwise they would be back unnoticed with the next role. A deactivated person stays in them, so activating restores everything except the tickets.
@@ -75,7 +76,7 @@ Only the time zone of the organisation, because it is the only setting that the 
 
 - An Admin can make others Admin, because that gives nothing the Admin lacks. Only a SuperAdmin can change permissions of roles, or anything about a SuperAdmin.
 - If a SuperAdmin takes a permission away from Admins, Admins can no longer change a role or a person who has it.
-- `--seed` gives a role its permissions when it creates the role, and never again. What administrators changed survives an update. Only SuperAdmin receives new permissions by itself.
+- `--seed` gives a role its permissions when it creates the role, and never again. What administrators changed survives an update. Only SuperAdmin receives new permissions by itself; a migration can give them to others, as for `knowledge.manage`.
 - Roles belong to the installation. With several organisations they would have to become part of each.
 - A request that read the old access just before the commit can put it back into the cache just after. It is then used for at most 60 seconds, as with signing out everywhere.
 

@@ -112,7 +112,8 @@ public sealed class AdministrationUpgradeTests
         using var browser = new BrowserClient(factory);
         await browser.LoginAsync($"{Roles.SuperAdmin}@nexus.example");
         var person = new Person(admin, Roles.SuperAdmin, "", browser);
-        Assert.Equal([Permissions.TicketsRead], (await person.RoleAsync(Roles.Manager)).Permissions);
+        // What Phase 8b adds, and nothing that was taken away.
+        Assert.Equal([Permissions.KnowledgeManage, Permissions.TicketsRead], (await person.RoleAsync(Roles.Manager)).Permissions.Order());
         await person.SayAsync(ticket, "After the update.");
         await factory.DeliverAsync();
         using var agentBrowser = new BrowserClient(factory);

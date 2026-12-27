@@ -39,7 +39,7 @@ export function CategoryDialog({ category, onClose }: CategoryDialogProps) {
             isReady: impact.data !== undefined && !impact.isFetching,
             content: category && (
               <Consequences title="It can no longer be chosen for a ticket" query={impact}>
-                {({ openTickets, workflowRules, savedViews }) => [
+                {({ openTickets, workflowRules, savedViews, articles }) => [
                   openTickets > 0 ? (
                     <>
                       <OpenTicketsLink search={{ categoryId: [category.id] }}>
@@ -54,6 +54,8 @@ export function CategoryDialog({ category, onClose }: CategoryDialogProps) {
                     `${counted(workflowRules, 'workflow rule')} for this category will have less to do, or nothing.`,
                   savedViews > 0 &&
                     `${counted(savedViews, 'saved view')} ${savedViews === 1 ? 'filters' : 'filter'} by it.`,
+                  articles > 0 &&
+                    `${counted(articles, 'help article')} ${articles === 1 ? 'keeps' : 'keep'} it.`,
                 ]}
               </Consequences>
             ),

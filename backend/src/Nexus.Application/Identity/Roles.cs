@@ -12,7 +12,10 @@ public static class Roles
         [Permissions.TicketsRead, Permissions.TicketsCreate, Permissions.TicketsReopen];
 
     private static readonly string[] AgentPermissions =
-        [.. RequesterPermissions, Permissions.TicketsUpdate, Permissions.TicketsAssign, Permissions.TicketsClose];
+    [
+        .. RequesterPermissions,
+        Permissions.TicketsUpdate, Permissions.TicketsAssign, Permissions.TicketsClose, Permissions.KnowledgeManage,
+    ];
 
     /// <summary>What each role starts with. Administrators can change it afterwards in the database.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> DefaultPermissions { get; } =

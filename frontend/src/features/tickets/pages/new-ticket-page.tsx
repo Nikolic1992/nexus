@@ -10,6 +10,7 @@ import { Page } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { RequesterField } from '@/features/directory/components/requester-field';
 import { directoryQueries } from '@/features/directory/queries/directory.options';
+import { ArticleSuggestions } from '@/features/knowledge/components/article-suggestions';
 import { fromDateTimeInput } from '@/lib/format';
 import type { CreateTicketBody } from '../api/tickets.api';
 import { whyFailed } from '../attachment-rules';
@@ -92,9 +93,13 @@ export function NewTicketPage() {
       title="New ticket"
       description="Describe what you need. The department you choose will take it from there."
     >
-      <Form className="max-w-3xl space-y-6" onSubmit={() => form.handleSubmit()}>
-        <FormError error={create.error} />
-        <div className="space-y-4">
+      {/* Suggestions come last for the keyboard, and stand below or beside the subject for the eye. */}
+      <Form
+        className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-x-8 xl:max-w-none xl:grid-cols-[minmax(0,1fr)_15rem]"
+        onSubmit={() => form.handleSubmit()}
+      >
+        <div className="space-y-6">
+          <FormError error={create.error} />
           <form.AppField name="subject">
             {(field) => (
               <field.TextField
@@ -103,123 +108,139 @@ export function NewTicketPage() {
               />
             )}
           </form.AppField>
-          <form.AppField name="description">
-            {(field) => (
-              <field.TextAreaField
-                label="Description"
-                rows={7}
-                description="What happened, what you expected and since when."
-              />
-            )}
-          </form.AppField>
-          <div className="grid items-start gap-4 sm:grid-cols-3">
-            <form.AppField
-              name="departmentId"
-              listeners={{
-                onChange: () => {
-                  form.setFieldValue('categoryId', '');
-                  form.setFieldValue('teamId', '');
-                  form.setFieldValue('assigneeId', '');
-                },
-              }}
-            >
-              {(field) => (
-                <field.SelectField
-                  label="Department"
-                  placeholder={departments.isPending ? 'Loading…' : 'Choose a department'}
-                  disabled={departments.isPending}
-                  description={department?.description ?? undefined}
-                  options={(departments.data ?? []).map(({ id, name }) => ({ value: id, label: name }))}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="categoryId">
-              {(field) => (
-                <field.SelectField
-                  label="Category"
-                  placeholder="Not sure"
-                  disabled={!departmentId}
-                  options={categories
-                    .filter((category) => category.departmentId === departmentId)
-                    .map(({ id, name }) => ({ value: id, label: name }))}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="priority">
-              {(field) => (
-                <field.SelectField
-                  label="Priority"
-                  options={ticketPriorities.map((priority) => ({ value: priority, label: priority }))}
-                />
-              )}
-            </form.AppField>
-          </div>
-          <FilePicker files={files} onChange={setFiles} />
         </div>
-
-        {handlesTicket && (
-          <fieldset className="space-y-4 rounded-lg border bg-card p-4">
-            <legend className="float-left w-full font-semibold">Handling</legend>
-            <p className="clear-both text-sm text-muted-foreground">
-              You handle tickets of {department?.name}, so you can plan this one now. All of this is optional.
-            </p>
-            <form.AppField name="requesterId">
-              {() => (
-                <RequesterField label="On behalf of" description="Leave empty if the request is your own." />
+        <div className="row-start-3 space-y-6 xl:row-start-2 xl:mt-4">
+          <div className="space-y-4">
+            <form.AppField name="description">
+              {(field) => (
+                <field.TextAreaField
+                  label="Description"
+                  rows={7}
+                  description="What happened, what you expected and since when."
+                />
               )}
             </form.AppField>
-            <div className="grid items-start gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-3">
               <form.AppField
-                name="teamId"
+                name="departmentId"
                 listeners={{
                   onChange: () => {
+                    form.setFieldValue('categoryId', '');
+                    form.setFieldValue('teamId', '');
                     form.setFieldValue('assigneeId', '');
                   },
                 }}
               >
                 {(field) => (
                   <field.SelectField
-                    label="Team"
-                    placeholder="No team"
-                    options={teams
-                      .filter((team) => team.departmentId === departmentId)
+                    label="Department"
+                    placeholder={departments.isPending ? 'Loading…' : 'Choose a department'}
+                    disabled={departments.isPending}
+                    description={department?.description ?? undefined}
+                    options={(departments.data ?? []).map(({ id, name }) => ({ value: id, label: name }))}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="categoryId">
+                {(field) => (
+                  <field.SelectField
+                    label="Category"
+                    placeholder="Not sure"
+                    disabled={!departmentId}
+                    options={categories
+                      .filter((category) => category.departmentId === departmentId)
                       .map(({ id, name }) => ({ value: id, label: name }))}
                   />
                 )}
               </form.AppField>
-              <form.AppField name="assigneeId">
+              <form.AppField name="priority">
                 {(field) => (
                   <field.SelectField
-                    label="Assignee"
-                    placeholder="Nobody"
-                    options={people.map(({ id, displayName }) => ({ value: id, label: displayName }))}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="dueAt">
-                {(field) => <field.TextField label="Due" type="datetime-local" />}
-              </form.AppField>
-              <form.AppField name="tags">
-                {(field) => (
-                  <field.TagsField
-                    label="Tags"
-                    suggestions={tags}
-                    description="Press Enter after each tag."
+                    label="Priority"
+                    options={ticketPriorities.map((priority) => ({ value: priority, label: priority }))}
                   />
                 )}
               </form.AppField>
             </div>
-          </fieldset>
-        )}
+            <FilePicker files={files} onChange={setFiles} />
+          </div>
 
-        <div className="flex gap-2">
-          <form.AppForm>
-            <form.SubmitButton label="Create ticket" pendingLabel="Creating…" />
-          </form.AppForm>
-          <Button asChild variant="ghost">
-            <Link to="/tickets">Cancel</Link>
-          </Button>
+          {handlesTicket && (
+            <fieldset className="space-y-4 rounded-lg border bg-card p-4">
+              <legend className="float-left w-full font-semibold">Handling</legend>
+              <p className="clear-both text-sm text-muted-foreground">
+                You handle tickets of {department?.name}, so you can plan this one now. All of this is
+                optional.
+              </p>
+              <form.AppField name="requesterId">
+                {() => (
+                  <RequesterField
+                    label="On behalf of"
+                    description="Leave empty if the request is your own."
+                  />
+                )}
+              </form.AppField>
+              <div className="grid items-start gap-4 sm:grid-cols-2">
+                <form.AppField
+                  name="teamId"
+                  listeners={{
+                    onChange: () => {
+                      form.setFieldValue('assigneeId', '');
+                    },
+                  }}
+                >
+                  {(field) => (
+                    <field.SelectField
+                      label="Team"
+                      placeholder="No team"
+                      options={teams
+                        .filter((team) => team.departmentId === departmentId)
+                        .map(({ id, name }) => ({ value: id, label: name }))}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="assigneeId">
+                  {(field) => (
+                    <field.SelectField
+                      label="Assignee"
+                      placeholder="Nobody"
+                      options={people.map(({ id, displayName }) => ({ value: id, label: displayName }))}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="dueAt">
+                  {(field) => <field.TextField label="Due" type="datetime-local" />}
+                </form.AppField>
+                <form.AppField name="tags">
+                  {(field) => (
+                    <field.TagsField
+                      label="Tags"
+                      suggestions={tags}
+                      description="Press Enter after each tag."
+                    />
+                  )}
+                </form.AppField>
+              </div>
+            </fieldset>
+          )}
+
+          <div className="flex gap-2">
+            <form.AppForm>
+              <form.SubmitButton label="Create ticket" pendingLabel="Creating…" />
+            </form.AppForm>
+            <Button asChild variant="ghost">
+              <Link to="/tickets">Cancel</Link>
+            </Button>
+          </div>
         </div>
+        <form.Subscribe selector={(state) => state.values.subject}>
+          {(subject) => (
+            <ArticleSuggestions
+              subject={subject}
+              className="row-start-2 my-1 h-6 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:my-0 xl:h-auto"
+            />
+          )}
+        </form.Subscribe>
       </Form>
     </Page>
   );

@@ -180,9 +180,15 @@ To notify about another event, add it to `Interesting` and to `FindAsync`. A new
 3. Compare `version`, change, record it with `AuditTrail`, save.
 4. After the commit, call `ReferenceDataReader.ForgetAsync` for departments, teams and categories, `IUserAccessReader.GetFreshAsync` for one person, or `ForgetAsync` for many.
 
+## Knowledge base
+
+[ADR 0012](adr/0012-knowledge-base.md) has the rules and the reasons. The code is in `Features/Knowledge`. `ArticleAccess.VisibleTo` is the filter that every query over articles starts from, also one that only counts, because a number would reveal a draft. `MayWriteFor` and `DemandWritingFor` decide about changes and are asked for the old and the new department. What tickets and articles share in searching is in `TextSearch`.
+
+**To add a permission** that existing roles should have, grant it in a migration, as `AddKnowledgeBase` does. `--seed` gives permissions only to roles that it creates, and to SuperAdmin.
+
 ## Audit log
 
-What happens to tickets reaches `audit_log` through the outbox. Everything else is recorded by its handler with `AuditTrail.Record`, before saving and in the same transaction. To record a new action, add it to `AuditActions`, and compare the fields that matter with `AuditFields.Compare`. Never pass on whole entities: only fields that are written out can be kept free of secrets.
+What happens to tickets reaches `audit_log` through the outbox. Everything else is recorded by its handler with `AuditTrail.Record`, before saving and in the same transaction. To record a new action, add it to `AuditActions`, and compare the fields that matter with `AuditFields.Compare`. For a long text, record that it changed, with neither value. Never pass on whole entities: only fields that are written out can be kept free of secrets.
 
 ## Bulk changes
 

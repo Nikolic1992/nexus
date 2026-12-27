@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
 using Nexus.Application.Features.Audit;
 using Nexus.Application.Features.Directory;
+using Nexus.Application.Features.Knowledge;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
@@ -14,7 +15,12 @@ namespace Nexus.Application.Features.Administration;
 /// cannot be chosen for others.
 /// </summary>
 public sealed class CategoryHandler(
-    IApplicationDbContext db, IAdministrationSql sql, AccessGuard guard, ReferenceDataReader references, AuditTrail audit)
+    IApplicationDbContext db,
+    IAdministrationSql sql,
+    AccessGuard guard,
+    TicketViewerReader viewers,
+    ReferenceDataReader references,
+    AuditTrail audit)
 {
     internal static readonly SortMap<TicketCategory> Sorting = new SortMap<TicketCategory>()
         .Add("name", c => c.Name)
@@ -56,11 +62,13 @@ public sealed class CategoryHandler(
         var caller = await guard.ReadAsync(userId, Permissions.DepartmentsManage, cancellationToken);
         var category = await ToItems(Own(caller).Where(c => c.Id == id)).SingleOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException();
+        var viewer = await viewers.GetAsync(userId, cancellationToken);
 
         return new CategoryImpact(
             category.OpenTickets,
             await db.WorkflowRules.CountAsync(r => r.CategoryId == id, cancellationToken),
-            await sql.CountSavedViewsAsync(caller.OrganizationId, SavedViewField.CategoryId, id, cancellationToken));
+            await sql.CountSavedViewsAsync(caller.OrganizationId, SavedViewField.CategoryId, id, cancellationToken),
+            await db.Articles.VisibleTo(viewer).CountAsync(a => a.CategoryId == id, cancellationToken));
     }
 
     public Task<ManagedCategory> CreateAsync(

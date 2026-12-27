@@ -83,6 +83,8 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 | **8, live** | `PUT /roles/{name}` | `settings.manage` |
 | **8, live** | `GET`, `PUT /admin/settings` | `settings.manage` |
 | **8, live** | `GET /reports/service`, `/reports/agents`, `/reports/trends` | `reports.read`, scoped |
+| **8b, live** | `GET /articles`, `/articles/{id}`, `/articles/suggestions?subject=`, `/articles/abilities` | Signed in |
+| **8b, live** | `POST /articles`; `PUT`, `DELETE /articles/{id}` | `knowledge.manage`, own departments |
 
 `users.manage`, `departments.manage` and `settings.manage` also need a role that sees the whole organisation.
 
@@ -267,7 +269,7 @@ The file is written while it is read. If that fails, the connection breaks witho
 | Role | `{ "permissions": […], "version" }`. `allowed` is what the role can be given at all, `mayGrant` and `mayChange` what this caller may do with it |
 | Department | `key` is set once, when it is created. Teams and categories stay in their department |
 | Members | `PUT` and `DELETE` can be repeated without harm and take no version |
-| `impact` | How many open tickets, people, rules, escalations and saved views a deactivation concerns, and `blocker`, the reason why it would be refused now |
+| `impact` | How many open tickets, people, rules, escalations, saved views and help articles a deactivation concerns, and `blocker`, the reason why it would be refused now |
 | Settings | `{ "timeZone": "Europe/Belgrade", "version": 3 }`. A new time zone recalculates open deadlines |
 
 | `code` | Status | Meaning |
@@ -278,6 +280,21 @@ The file is written while it is read. If that fails, the connection breaks witho
 | `department.in_use`, `team.in_use` | 422 | Open tickets are in the way, or it is the last active one |
 | `team.inactive` | 422 | Activate the team before adding people |
 | `team.not_staff` | 422 | A requester or a deactivated person cannot join a team |
+
+### Articles
+
+`GET /articles` returns what the caller can see: everything that is published, and the drafts that they can change. A draft of others answers 404.
+
+| Topic | Rule |
+| --- | --- |
+| List filters | `search`, `state`, `categoryId` and `departmentId`, which accepts `none` for articles of the whole organisation. All but `search` can be repeated |
+| Sort fields | `title`, `state`, `updatedAt`. Without `sort`, a search puts the best matches first, and any other list the latest |
+| Article | `title` up to 160 characters, `body` up to 20,000, `departmentId`, `categoryId` and `state` (`Draft` or `Published`). Leave out `departmentId` for the whole organisation, which only roles that see all of it may do. `PUT` replaces everything and needs `version` |
+| `body` | Markdown as somebody typed it, with whatever they typed. **It is not safe to use as HTML.** [ADR 0012](adr/0012-knowledge-base.md) lists what the web app shows |
+| Moving | Needs the right to write for both departments, otherwise 403 |
+| Not active | A department or category that is no longer active can stay on an article that has it, and gives 400 for any other |
+| `suggestions` | Up to three published articles, `{ "id", "title" }`, whose titles share a word with the subject. An empty list when there are none |
+| `abilities` | `{ "write", "writeForEverybody" }`: whether the caller can write for any department, and for the whole organisation. `mayChange` says it for one article |
 
 ### Reports
 

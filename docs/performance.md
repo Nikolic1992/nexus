@@ -102,7 +102,7 @@ Nobody got an error in either version. Before, however, the wait was limited to 
 
 ## Indexes
 
-Each index in [Database design](database.md#indexes-for-tickets) was confirmed with `EXPLAIN (ANALYZE, BUFFERS)`, and the counters of `pg_stat_user_indexes` were read after a complete run.
+Each index for tickets in [Database design](database.md#indexes) was confirmed with `EXPLAIN (ANALYZE, BUFFERS)`, and the counters of `pg_stat_user_indexes` were read after a complete run.
 
 | Index | Decision |
 | --- | --- |

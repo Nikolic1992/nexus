@@ -19,6 +19,9 @@ public static class Permissions
     public const string SlaManage = "sla.manage";
     public const string SettingsManage = "settings.manage";
 
+    /// <summary>Writing help articles and seeing drafts, in the departments somebody works in.</summary>
+    public const string KnowledgeManage = "knowledge.manage";
+
     /// <summary>Reading the audit log. Works only for roles that see the whole organisation.</summary>
     public const string AuditRead = "audit.read";
 
@@ -28,6 +31,6 @@ public static class Permissions
     public static IReadOnlyList<string> All { get; } =
     [
         TicketsRead, TicketsCreate, TicketsUpdate, TicketsAssign, TicketsDelete, TicketsClose, TicketsReopen,
-        ReportsRead, UsersManage, DepartmentsManage, SlaManage, SettingsManage, AuditRead, OperationsManage,
+        KnowledgeManage, ReportsRead, UsersManage, DepartmentsManage, SlaManage, SettingsManage, AuditRead, OperationsManage,
     ];
 }

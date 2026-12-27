@@ -6,6 +6,7 @@ using Nexus.Application.Features.Auth;
 using Nexus.Application.Features.Automation;
 using Nexus.Application.Features.Dashboard;
 using Nexus.Application.Features.Directory;
+using Nexus.Application.Features.Knowledge;
 using Nexus.Application.Features.Messaging;
 using Nexus.Application.Features.Notifications;
 using Nexus.Application.Features.Operations;
@@ -35,6 +36,7 @@ public static class DependencyInjection
         services.AddDirectory();
         services.AddDashboard();
         services.AddScoped<SavedViewHandler>();
+        services.AddScoped<ArticleHandler>();
         services.AddSla();
         services.AddOperations();
         services.AddAdministration();

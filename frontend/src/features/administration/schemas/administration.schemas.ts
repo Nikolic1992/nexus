@@ -60,6 +60,7 @@ export const departmentImpactSchema = z.object({
   workflowRules: count,
   slaPolicies: count,
   savedViews: count,
+  articles: count,
   /** Why it cannot be deactivated now, in the server's words. */
   blocker: z.string().nullable(),
 });
@@ -105,7 +106,12 @@ export const managedCategorySchema = z.object({
   updatedAt: z.string(),
 });
 
-export const categoryImpactSchema = z.object({ openTickets: count, workflowRules: count, savedViews: count });
+export const categoryImpactSchema = z.object({
+  openTickets: count,
+  workflowRules: count,
+  savedViews: count,
+  articles: count,
+});
 
 /** There is one of these, so its identifier is made up here for the shared editor. */
 export const settingsSchema = z

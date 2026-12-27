@@ -4,7 +4,7 @@
 
 NEXUS is an enterprise service management and ticketing platform for IT, HR, Finance, Operations and Customer Support teams.
 
-> **Status: Phase 8 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. Response and resolution targets run in business hours, with countdowns, escalation and workflow rules that administrators manage. People are notified about what concerns them. Administrators manage users, roles, departments, teams and categories, and managers have reports. An audit log records who did what, and events are delivered reliably in the background. There is no email delivery and no knowledge base. See the [roadmap](docs/roadmap.md).
+> **Status: Phase 8b complete, Phase 9 remains.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. Response and resolution targets run in business hours, with countdowns, escalation and workflow rules that administrators manage. People are notified about what concerns them. Administrators manage users, roles, departments, teams and categories, and managers have reports. A knowledge base holds help articles, and suggests them to people who are writing a ticket. An audit log records who did what, and events are delivered reliably in the background. There is no email delivery. See the [roadmap](docs/roadmap.md).
 
 ## Stack
 
@@ -54,7 +54,7 @@ npm run dev --prefix frontend
 | `agent@nexus.example` | Agent |
 | `requester@nexus.example` | Requester |
 
-The agent and the manager work in IT Support; the administrators see every department. `--seed` also adds a few colleagues in other departments and about 30 example tickets, once. Office hours, two SLA policies and one workflow rule are added while there are none: critical IT tickets go to the IT Escalation team. It never adds demonstration data without a demo password.
+The agent and the manager work in IT Support; the administrators see every department. `--seed` also adds a few colleagues in other departments about 30 example tickets and nine help articles, once. Office hours, two SLA policies and one workflow rule are added while there are none: critical IT tickets go to the IT Escalation team. It never adds demonstration data without a demo password.
 
 You can also register, which creates a Requester. An administrator can then give the account another role under **Administration → Users**. Safari refuses the sign-in cookie on `http://localhost`; use Chrome, Edge or Firefox for local development.
 

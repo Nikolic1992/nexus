@@ -54,6 +54,8 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options)
 
     public DbSet<SavedView> SavedViews => Set<SavedView>();
 
+    public DbSet<Article> Articles => Set<Article>();
+
     public DbSet<BusinessHours> BusinessHours => Set<BusinessHours>();
 
     public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();

@@ -96,6 +96,11 @@ const columns = helper.columns([
 ]);
 
 function Change({ change: { field, from, to } }: { change: AuditEntry['changes'][number] }) {
+  // Of long texts the log keeps only that they were changed.
+  if (from === null && to === null) {
+    return <p className="text-xs text-muted-foreground">{fieldLabel(field)}: changed</p>;
+  }
+
   return (
     <p className="line-clamp-3 text-xs break-words text-muted-foreground">
       {fieldLabel(field)}: {from !== null && <s>{valueText(field, from)}</s>}{' '}

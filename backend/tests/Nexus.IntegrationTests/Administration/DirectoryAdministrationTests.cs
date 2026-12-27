@@ -253,7 +253,7 @@ public sealed class DirectoryAdministrationTests(NexusApiFactory factory)
         await admin.AddRuleAsync("Hardware", new { categoryId = world.Hardware.Id, setPriority = "High" });
         var path = $"/api/v1/categories/{world.Hardware.Id}";
 
-        Assert.Equal(new CategoryImpact(1, 1, 0), await admin.Browser.GetAsync<CategoryImpact>($"{path}/impact"));
+        Assert.Equal(new CategoryImpact(1, 1, 0, 0), await admin.Browser.GetAsync<CategoryImpact>($"{path}/impact"));
         await admin.Browser.SendAsync<ManagedCategory>(HttpMethod.Put, path, new { name = "Devices", isActive = false, version = 1 });
 
         Assert.Equal("Devices", (await admin.ReadAsync(ticket.Id)).Category?.Name);

@@ -10,6 +10,7 @@ export const entityLabels: Record<string, string> = {
   Department: 'Departments',
   Team: 'Teams',
   Category: 'Categories',
+  Article: 'Help articles',
   SlaPolicy: 'SLA policies',
   BusinessHours: 'Business hours',
   WorkflowRule: 'Workflow rules',
@@ -24,6 +25,7 @@ const nouns: Record<string, string> = {
   Department: 'department',
   Team: 'team',
   Category: 'category',
+  Article: 'help article',
   SlaPolicy: 'SLA policy',
   BusinessHours: 'business hours',
   WorkflowRule: 'workflow rule',
@@ -69,6 +71,7 @@ export function headlineOf({ action, entityType }: Pick<AuditEntry, 'action' | '
 }
 
 const fieldLabels: Record<string, string> = {
+  body: 'Text',
   dueAt: 'Due',
   slaDueAt: 'SLA deadline',
   relatedTicket: 'Linked ticket',

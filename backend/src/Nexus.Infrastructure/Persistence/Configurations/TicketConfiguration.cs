@@ -10,12 +10,6 @@ namespace Nexus.Infrastructure.Persistence.Configurations;
 
 internal sealed class TicketConfiguration : IEntityTypeConfiguration<Ticket>
 {
-    /// <summary>
-    /// The "simple" configuration does not reduce words to a stem, because requests arrive in more than one
-    /// language. Search matches the beginning of a word instead.
-    /// </summary>
-    public const string SearchLanguage = "simple";
-
     public const string SearchVector = "SearchVector";
 
     private const string NotDeleted = "deleted_at IS NULL";
@@ -32,10 +26,7 @@ internal sealed class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.HasEnumText(t => t.Priority, "priority");
         builder.Property(t => t.Version).IsConcurrencyToken();
         builder.Property<NpgsqlTsVector>(SearchVector)
-            // Lower case by Unicode rules: text search itself follows the server's locale, and one that knows
-            // only ASCII would keep "Štampač" and "štampač" apart.
-            .HasComputedColumnSql(
-                $"to_tsvector('{SearchLanguage}', lower((subject || ' ' || description) COLLATE \"und-x-icu\"))", stored: true);
+            .HasComputedColumnSql(TextSearch.VectorOf("(subject || ' ' || description)"), stored: true);
 
         builder.HasOne<Organization>().WithMany().HasForeignKey(t => t.OrganizationId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Department>().WithMany().HasForeignKey(t => t.DepartmentId).OnDelete(DeleteBehavior.Restrict);

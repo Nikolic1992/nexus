@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
 using Nexus.Application.Features.Audit;
 using Nexus.Application.Features.Directory;
+using Nexus.Application.Features.Knowledge;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
 using Nexus.Application.Interfaces;
@@ -59,6 +60,7 @@ public sealed class DepartmentHandler(
         var department = await ToItems(db.Departments.Where(d => d.Id == id && d.OrganizationId == caller.OrganizationId))
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException();
+        var viewer = await viewers.GetAsync(userId, cancellationToken);
 
         return new DepartmentImpact(
             department.OpenTickets,
@@ -66,6 +68,7 @@ public sealed class DepartmentHandler(
             await db.WorkflowRules.CountAsync(r => r.DepartmentId == id, cancellationToken),
             await db.SlaPolicies.CountAsync(p => p.DepartmentId == id, cancellationToken),
             await sql.CountSavedViewsAsync(caller.OrganizationId, SavedViewField.DepartmentId, id, cancellationToken),
+            await db.Articles.VisibleTo(viewer).CountAsync(a => a.DepartmentId == id, cancellationToken),
             await BlockerAsync(caller, id, cancellationToken));
     }
 

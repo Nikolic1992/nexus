@@ -8,7 +8,7 @@ using Nexus.Domain.Sla;
 namespace Nexus.Infrastructure.Persistence;
 
 /// <summary>
-/// Fills a demonstration organisation with team memberships and tickets. Runs only together with the
+/// Fills a demonstration organisation with team memberships, tickets and help articles. Runs only together with the
 /// demonstration accounts, and each part only while the organisation has nothing of its kind, so it
 /// neither repeats itself nor mixes with real data.
 /// </summary>
@@ -53,6 +53,7 @@ public sealed class DemoDataSeeder(NexusDbContext db, ITicketSql sql, SlaTracker
 
                 await SeedMembershipsAsync(organizationId, directory, ct);
                 await SeedTicketsAsync(organizationId, directory, ct);
+                await SeedArticlesAsync(organizationId, directory, ct);
                 return true;
             },
             cancellationToken);
@@ -108,6 +109,41 @@ public sealed class DemoDataSeeder(NexusDbContext db, ITicketSql sql, SlaTracker
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task SeedArticlesAsync(Guid organizationId, Directory directory, CancellationToken cancellationToken)
+    {
+        if (await db.Articles.AnyAsync(a => a.OrganizationId == organizationId, cancellationToken))
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+
+        foreach (var demo in DemoArticles.All)
+        {
+            var department = demo.Department is { } key ? directory.Department(key) : null;
+
+            // Without its department an article would speak for the whole organisation.
+            if (demo.Department is not null && department is null)
+            {
+                continue;
+            }
+
+            var category = department is not null && demo.Category is { } name ? directory.Category(department.Id, name) : null;
+            var content = new ArticleContent(demo.Title, demo.Body, department?.Id, category?.Id, demo.State);
+            var writtenAt = now.AddDays(-demo.AgeDays);
+            var article = Article.Create(organizationId, directory.People[demo.Author], content, writtenAt);
+            db.Articles.Add(article);
+            await db.SaveChangesAsync(cancellationToken);
+
+            // Saving stamps the present.
+            await db.Articles
+                .Where(a => a.Id == article.Id)
+                .ExecuteUpdateAsync(
+                    update => update.SetProperty(a => a.CreatedAt, writtenAt).SetProperty(a => a.UpdatedAt, writtenAt),
+                    cancellationToken);
+        }
     }
 
     private async Task<Guid> SeedTicketAsync(

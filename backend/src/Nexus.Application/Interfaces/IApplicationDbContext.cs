@@ -47,6 +47,8 @@ public interface IApplicationDbContext
 
     DbSet<SavedView> SavedViews { get; }
 
+    DbSet<Article> Articles { get; }
+
     DbSet<BusinessHours> BusinessHours { get; }
 
     DbSet<SlaPolicy> SlaPolicies { get; }

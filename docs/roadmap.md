@@ -13,7 +13,7 @@
 | 6 ✅ | SLA and workflow engine | Tests cover weekends, holidays, daylight saving changes and pauses; two instances never do anything twice |
 | 7 ✅ | Outbox dispatcher, audit log, clean-up, caching, query tuning | Targets [measured](performance.md) on 100,000 tickets; tests cover crashes, broken messages, two instances and a cache outage |
 | 8 ✅ | Notifications, administration of people, roles, departments, teams and categories, reports | A retried event never notifies twice; nobody can give more access than they hold, tested for every role; a changed role applies with the next request |
-| 8b | Knowledge Base | To be specified first |
+| 8b ✅ | Knowledge Base | Tests cover what each role can do; a draft never reaches a reader; text that tries to run scripts is shown as text in a real browser; suggestions never hold up a ticket |
 | 9 | Security, accessibility and performance review; CI | Checklist closed |
 
 **One change to the original order.** The spec puts concurrency, idempotency, audit and outbox in Phase 7. Each affects the ticket table and every ticket command, so adding them later would mean rewriting Phase 3. They are built with the first ticket command instead. Phase 7 added the dispatcher, the audit log, measurement and tuning.
@@ -22,7 +22,7 @@
 
 | Conflict | Resolution |
 | --- | --- |
-| The sidebar lists a Knowledge Base, but no entity, endpoint or phase covers it | A phase of its own, 8b. **Needs a specification first** |
+| The sidebar lists a Knowledge Base, but no entity, endpoint or phase covers it | A phase of its own, 8b: simple help articles ([ADR 0012](adr/0012-knowledge-base.md)) |
 | `Role` and `UserRole` entities, but ASP.NET Core Identity already has them | Use Identity's tables |
 | The suggested tree has `Repositories/`, but the principles warn against generic ones | No repositories ([ADR 0001](adr/0001-modular-monolith.md)) |
 | `prefetchQuery` and `ensureQueryData` are required, but both are now deprecated | `queryClient.query()` with the same `queryOptions()` factories |
@@ -102,6 +102,17 @@
 | A ticket can be reopened in a department that is no longer active. An administrator has to move it | Refusing to reopen it would send the requester away | Not planned |
 | Departments, teams and categories cannot be merged, and a team or category cannot move to another department | Their tickets, rules and reports hang on them | When it is asked for |
 | The five roles are fixed, and each person has one | What a role sees is part of every query | When someone needs others |
+
+## Known limits of the knowledge base
+
+| Limit | Why | When it changes |
+| --- | --- | --- |
+| Changes to a published article are public at once, and earlier versions are not kept | Version history was left out on purpose. The audit log says who changed what and when, without the text | When it is asked for |
+| An article's department keeps it when it is deactivated. Nobody is told to look after it | The answer may still be right ([ADR 0012](adr/0012-knowledge-base.md)). The warning before the deactivation says how many there are | When articles are often left behind |
+| Search and suggestions match word beginnings and know no word forms. "Printing" does not find "printer" | As in tickets: word forms depend on the language | When someone needs it |
+| Words that say nothing are left out of a subject in English only | In another language a suggestion is less exact, and nothing breaks | When the interface has other languages |
+| Suggestions look at the titles of articles only | In long texts almost every word occurs somewhere | When good articles are not found |
+| Leaving the editor by a link loses what was not saved | As in every other form | When it happens to someone |
 
 ## Known limits of the dashboard and reports
 

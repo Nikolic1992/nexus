@@ -1,5 +1,6 @@
 import {
   ActivityIcon,
+  BookOpenIcon,
   BuildingIcon,
   CalendarClockIcon,
   ChartColumnIcon,
@@ -47,6 +48,8 @@ const forStaff: NavigationItem[] = [
 
 const forRequesters: NavigationItem[] = [overview, { label: 'My tickets', to: '/tickets', icon: TicketIcon }];
 
+const knowledge: NavigationItem = { label: 'Knowledge base', to: '/knowledge', icon: BookOpenIcon };
+
 const reports: NavigationItem = { label: 'Reports', to: '/reports', icon: ChartColumnIcon };
 
 /** With the permission that each page needs. The status of the system is for everybody. */
@@ -81,6 +84,7 @@ export function navigationFor(permissions: readonly string[]): NavigationSection
       label: 'Support',
       items: [
         ...(permissions.includes('tickets.update') ? forStaff : forRequesters),
+        knowledge,
         ...(permissions.includes('reports.read') ? [reports] : []),
       ],
     },

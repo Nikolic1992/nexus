@@ -111,6 +111,7 @@ public sealed class RoleTests(JobsDatabase database) : IClassFixture<JobsDatabas
     [Theory]
     [InlineData(Roles.Requester, Permissions.TicketsUpdate)]
     [InlineData(Roles.Requester, Permissions.ReportsRead)]
+    [InlineData(Roles.Requester, Permissions.KnowledgeManage)]
     [InlineData(Roles.Agent, Permissions.UsersManage)]
     [InlineData(Roles.Manager, Permissions.DepartmentsManage)]
     [InlineData(Roles.Manager, Permissions.SettingsManage)]

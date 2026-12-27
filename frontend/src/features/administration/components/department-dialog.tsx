@@ -147,7 +147,7 @@ function DepartmentForm({ department, onClose }: DepartmentDialogProps) {
           </Blocked>
         ) : (
           <Consequences title="Nobody can ask this department for anything any more" query={impact}>
-            {({ people, workflowRules, slaPolicies, savedViews }) => [
+            {({ people, workflowRules, slaPolicies, savedViews, articles }) => [
               'Its finished tickets stay where they are, and the same people see them.',
               people > 0 && `${counted(people, 'person works', 'people work')} here and stay in the teams.`,
               workflowRules > 0 &&
@@ -156,6 +156,8 @@ function DepartmentForm({ department, onClose }: DepartmentDialogProps) {
                 `${counted(slaPolicies, 'SLA policy', 'SLA policies')} for this department ${slaPolicies === 1 ? 'stays' : 'stay'}, and ${slaPolicies === 1 ? 'measures' : 'measure'} nothing new.`,
               savedViews > 0 &&
                 `${counted(savedViews, 'saved view')} ${savedViews === 1 ? 'filters' : 'filter'} by this department and ${savedViews === 1 ? 'keeps' : 'keep'} working.`,
+              articles > 0 &&
+                `${counted(articles, 'help article')} of this department can still be read and edited.`,
             ]}
           </Consequences>
         ))}

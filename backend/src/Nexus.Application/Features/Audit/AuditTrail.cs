@@ -17,9 +17,10 @@ public static class AuditEntities
     public const string Team = "Team";
     public const string Category = "Category";
     public const string Settings = "Settings";
+    public const string Article = "Article";
 
     public static IReadOnlyList<string> All { get; } =
-        [Ticket, User, Role, Department, Team, Category, SlaPolicy, BusinessHours, WorkflowRule, Settings, FailedWork];
+        [Ticket, User, Role, Department, Team, Category, Article, SlaPolicy, BusinessHours, WorkflowRule, Settings, FailedWork];
 }
 
 public static class AuditActions
@@ -40,6 +41,9 @@ public static class AuditActions
     public const string CategoryCreated = "category.created";
     public const string CategoryChanged = "category.changed";
     public const string SettingsChanged = "settings.changed";
+    public const string ArticleCreated = "article.created";
+    public const string ArticleChanged = "article.changed";
+    public const string ArticleDeleted = "article.deleted";
     public const string SlaPolicyCreated = "sla_policy.created";
     public const string SlaPolicyChanged = "sla_policy.changed";
     public const string SlaPolicyDeleted = "sla_policy.deleted";
@@ -61,6 +65,7 @@ public static class AuditActions
         TeamCreated, TeamChanged, TeamMemberAdded, TeamMemberRemoved,
         CategoryCreated, CategoryChanged,
         SettingsChanged,
+        ArticleCreated, ArticleChanged, ArticleDeleted,
         SlaPolicyCreated, SlaPolicyChanged, SlaPolicyDeleted,
         BusinessHoursCreated, BusinessHoursChanged, BusinessHoursDeleted,
         WorkflowRuleCreated, WorkflowRuleChanged, WorkflowRuleDeleted,

@@ -133,4 +133,58 @@ describe('Creating a ticket', () => {
     ).toBeInTheDocument();
     expect(api.to('POST /tickets/ticket-9/attachments')).toHaveLength(1);
   });
+
+  describe('suggests help articles', () => {
+    const suggest = 'GET /articles/suggestions';
+    const found = [
+      { id: 'a-1', title: 'New monitors' },
+      { id: 'a-2', title: 'Monitor stays black' },
+    ];
+
+    it('for the subject once typing pauses, in a new tab and after the form', async () => {
+      const api = stubTicketApi({ [suggest]: () => Response.json(found) }, testUser);
+      renderApp('/tickets/new');
+      const subject = await screen.findByLabelText('Subject');
+      await userEvent.type(subject, 'Ne');
+      await userEvent.type(subject, 'w monitor');
+
+      const link = await screen.findByRole('link', { name: /^New monitors ?\(opens in a new tab\)$/ });
+      expect(link).toHaveAttribute('href', '/knowledge/a-1');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(screen.getByText(/^2 help articles may answer this already/)).toHaveRole('status');
+      expect(api.to(suggest).map(({ query }) => query.get('subject'))).toEqual(['New monitor']);
+
+      // The way from the subject to the description is as short as before.
+      expect(subject).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByLabelText('Description')).toHaveFocus();
+
+      await userEvent.clear(subject);
+      await waitFor(() => {
+        expect(screen.queryByRole('link', { name: /New monitors/ })).not.toBeInTheDocument();
+      });
+    });
+
+    it.each([
+      ['fail', () => problem(500, 'server.error', 'Broken')],
+      ['never answer', () => new Promise<Response>(() => undefined)],
+    ])('and creates the ticket all the same when they %s', async (_, answer) => {
+      const api = stubTicketApi({
+        [suggest]: answer,
+        [create]: () => Response.json(created, { status: 201 }),
+        ...detail,
+      });
+      renderApp('/tickets/new');
+      await describeRequest();
+      await waitFor(() => {
+        expect(api.to(suggest)).toHaveLength(1);
+      });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Create ticket' }));
+
+      expect(await screen.findByText('NEX-000200 was created.')).toBeInTheDocument();
+      expect(api.to(suggest)).toHaveLength(1);
+    });
+  });
 });
