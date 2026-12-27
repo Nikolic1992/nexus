@@ -1,19 +1,18 @@
 import { ChevronRightIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useLocation, useMatches } from 'react-router';
-import { navigation } from './navigation';
+import { currentItem, navigationFor } from './navigation';
 
 /** What a page below a navigation item sets as its route's handle, to name itself in the trail. */
 export interface RouteHandle {
   crumb: ReactNode;
 }
 
-export function Breadcrumbs() {
-  const { pathname } = useLocation();
+export function Breadcrumbs({ permissions }: { permissions: readonly string[] }) {
+  const navigation = navigationFor(permissions);
+  const item = currentItem(navigation, useLocation());
   const handle = useMatches().at(-1)?.handle;
-  const isAt = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
-  const section = navigation.find(({ items }) => items.some((item) => isAt(item.to)));
-  const item = section?.items.find(({ to }) => isAt(to));
+  const section = navigation.find(({ items }) => items.some((other) => other === item));
 
   if (!section || !item) return null;
 

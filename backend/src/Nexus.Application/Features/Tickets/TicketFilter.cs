@@ -14,7 +14,7 @@ public sealed class TicketFilter(IApplicationDbContext db, ITicketSql sql, TimeP
 {
     public static readonly TimeSpan DueSoonWindow = TimeSpan.FromDays(7);
 
-    public IQueryable<Ticket> Apply(TicketViewer viewer, TicketListQuery query)
+    public IQueryable<Ticket> Apply(TicketViewer viewer, TicketCriteria query)
     {
         var tickets = db.Tickets.AsNoTracking().VisibleTo(viewer);
 
@@ -35,7 +35,10 @@ public sealed class TicketFilter(IApplicationDbContext db, ITicketSql sql, TimeP
 
         if (query.TeamId.Length > 0)
         {
-            tickets = tickets.Where(t => t.TeamId != null && query.TeamId.Contains(t.TeamId.Value));
+            var includeNoTeam = query.TeamId.Contains(TicketCriteria.None);
+            var teams = query.TeamId.Where(v => v != TicketCriteria.None).Select(Guid.Parse).ToArray();
+            tickets = tickets.Where(t =>
+                (includeNoTeam && t.TeamId == null) || (t.TeamId != null && teams.Contains(t.TeamId.Value)));
         }
 
         if (query.CategoryId.Length > 0)
@@ -45,8 +48,8 @@ public sealed class TicketFilter(IApplicationDbContext db, ITicketSql sql, TimeP
 
         if (query.Assignee.Length > 0)
         {
-            var includeUnassigned = query.Assignee.Contains(TicketListQuery.None);
-            var people = query.Assignee.Where(v => v != TicketListQuery.None).Select(v => ToUserId(v, viewer)).ToArray();
+            var includeUnassigned = query.Assignee.Contains(TicketCriteria.None);
+            var people = query.Assignee.Where(v => v != TicketCriteria.None).Select(v => ToUserId(v, viewer)).ToArray();
             tickets = tickets.Where(t =>
                 (includeUnassigned && t.AssigneeId == null)
                 || (t.AssigneeId != null && people.Contains(t.AssigneeId.Value)));
@@ -93,7 +96,7 @@ public sealed class TicketFilter(IApplicationDbContext db, ITicketSql sql, TimeP
     private static DateTimeOffset? EndOf(DateOnly? day, TicketViewer viewer) => StartOf(day?.AddDays(1), viewer);
 
     private static Guid ToUserId(string value, TicketViewer viewer) =>
-        value == TicketListQuery.Me ? viewer.UserId : Guid.Parse(value);
+        value == TicketCriteria.Me ? viewer.UserId : Guid.Parse(value);
 }
 
 /// <summary>

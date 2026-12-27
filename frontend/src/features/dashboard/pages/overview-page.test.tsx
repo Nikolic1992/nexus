@@ -278,10 +278,12 @@ describe('Overview', () => {
       'href',
       '/tickets?teamId=team-desk&overdue=true',
     );
-    // No filter finds tickets without a team, so their number is not a link.
     const withoutTeam = within(workload).getByRole('row', { name: /^No team/ });
     expect(withoutTeam).toHaveTextContent('No teamIT Support4400');
-    expect(within(withoutTeam).queryByRole('link')).not.toBeInTheDocument();
+    expect(linkIn(withoutTeam, '4 open in IT Support, no team')).toHaveAttribute(
+      'href',
+      `/tickets?${unfinished}&departmentId=dep-it&teamId=none`,
+    );
 
     expect(linkIn(await panel('Agent performance'), '5 open tickets of Priya Nair')).toHaveAttribute(
       'href',

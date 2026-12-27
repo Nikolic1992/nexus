@@ -10,6 +10,7 @@ public sealed record PersonReference(Guid Id, string DisplayName);
 
 public sealed record RequesterReference(Guid Id, string DisplayName, string Email);
 
+/// <param name="Version">What a bulk change of selected tickets sends back.</param>
 public sealed record TicketListItem(
     Guid Id,
     string Number,
@@ -22,7 +23,8 @@ public sealed record TicketListItem(
     PersonReference? Assignee,
     DateTimeOffset? DueAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    int Version);
 
 /// <param name="AllowedStatuses">Where the ticket can go next, reduced to what the caller may do.</param>
 public sealed record TicketDetail(

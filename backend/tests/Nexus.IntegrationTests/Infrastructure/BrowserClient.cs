@@ -30,7 +30,11 @@ internal sealed class BrowserClient(WebApplicationFactory<Program> host) : IDisp
     public void Dispose() => http.Dispose();
 
     public async Task<HttpResponseMessage> SendAsync(
-        HttpMethod method, string path, object? body = null, Action<HttpRequestMessage>? configure = null)
+        HttpMethod method,
+        string path,
+        object? body = null,
+        Action<HttpRequestMessage>? configure = null,
+        HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
     {
         using var request = new HttpRequestMessage(method, path);
         request.Content = body as HttpContent ?? (body is null ? null : JsonContent.Create(body, options: TestJson.Options));
@@ -46,7 +50,7 @@ internal sealed class BrowserClient(WebApplicationFactory<Program> host) : IDisp
         }
 
         configure?.Invoke(request);
-        return await http.SendAsync(request, Cancellation);
+        return await http.SendAsync(request, completion, Cancellation);
     }
 
     public Task<HttpResponseMessage> PostAsync(string path, object? body = null) => SendAsync(HttpMethod.Post, path, body);

@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Avatar } from '@/components/avatar';
+import { NumberLink } from '@/features/tickets/components/number-link';
 import { unfinishedStatuses } from '@/features/tickets/schemas/ticket.schemas';
 import { formatDuration } from '@/lib/format';
 import type { Period } from '../period';
 import { dashboardQueries } from '../queries/dashboard.options';
-import { NumberLink } from './number-link';
 import { Panel, PanelBody, PanelEmpty } from './panel';
 
 export function PerformancePanel({ period, className }: { period: Period; className?: string }) {

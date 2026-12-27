@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Nexus.Api.Authorization;
+using Nexus.Api.Contracts;
+using Nexus.Api.Extensions;
 using Nexus.Api.Filters;
 using Nexus.Application.Common;
 using Nexus.Application.Features.Tickets;
@@ -26,6 +29,54 @@ public sealed class TicketsController : ControllerBase
     public Task<PagedResult<TicketListItem>> List(
         [FromQuery] TicketListQuery query, [FromServices] ListTicketsHandler handler, CancellationToken cancellationToken) =>
         handler.HandleAsync(User.GetUserId(), query, cancellationToken);
+
+    /// <summary>Exports every ticket that matches the filters of the list, as a CSV file.</summary>
+    /// <remarks>
+    /// The file is written while it is read from the database. When that fails half way, the connection is
+    /// closed without completing the response, so that no client can take a part for the whole.
+    /// </remarks>
+    [HttpGet("export")]
+    [HasPermission(Permissions.TicketsRead)]
+    [EnableRateLimiting(RateLimiting.ExportsPolicy)]
+    [RejectUnknownQuery]
+    [ProducesResponseType<FileStreamResult>(StatusCodes.Status200OK, StreamedFileResult.Csv)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Export(
+        [FromQuery] TicketExportQuery query, [FromServices] ExportTicketsHandler handler, CancellationToken cancellationToken) =>
+        new StreamedFileResult(await handler.MatchingAsync(User.GetUserId(), query, cancellationToken));
+
+    /// <summary>Exports the given tickets as a CSV file: one page of the list, or a selection.</summary>
+    /// <remarks>Tickets that do not exist or that the caller cannot see are left out.</remarks>
+    [HttpPost("export")]
+    [HasPermission(Permissions.TicketsRead)]
+    [EnableRateLimiting(RateLimiting.ExportsPolicy)]
+    [ProducesResponseType<FileStreamResult>(StatusCodes.Status200OK, StreamedFileResult.Csv)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> ExportSelected(
+        ExportTicketsRequest request, [FromServices] ExportTicketsHandler handler, CancellationToken cancellationToken) =>
+        new StreamedFileResult(await handler.SelectedAsync(User.GetUserId(), request, cancellationToken));
+
+    /// <summary>Changes the status, priority or placement of up to 500 tickets.</summary>
+    /// <remarks>
+    /// Needs the permission of the same change to one ticket. Each ticket is checked and saved by itself, so
+    /// the answer is 200 even when some were refused; "failures" says which and why. Needs an
+    /// Idempotency-Key: repeating the request with it completes the first attempt and changes nothing twice.
+    /// </remarks>
+    [HttpPost("bulk")]
+    [HasPermission(Permissions.TicketsRead)]
+    [ProducesResponseType<BulkResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public Task<BulkResult> ChangeMany(
+        BulkTicketsRequest request,
+        [FromHeader(Name = IdempotencyKey)] string? idempotencyKey,
+        [FromServices] BulkTicketsHandler handler,
+        CancellationToken cancellationToken) =>
+        handler.HandleAsync(User.GetUserId(), request, idempotencyKey, cancellationToken);
 
     /// <summary>Returns one ticket with everything its workspace shows.</summary>
     [HttpGet("{id:guid}", Name = nameof(GetTicket))]

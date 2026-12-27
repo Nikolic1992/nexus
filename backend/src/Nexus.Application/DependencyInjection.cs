@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Nexus.Application.Features.Auth;
 using Nexus.Application.Features.Dashboard;
 using Nexus.Application.Features.Directory;
+using Nexus.Application.Features.SavedViews;
 using Nexus.Application.Features.Tickets;
 
 namespace Nexus.Application;
@@ -24,6 +25,7 @@ public static class DependencyInjection
         services.AddTickets();
         services.AddDirectory();
         services.AddDashboard();
+        services.AddScoped<SavedViewHandler>();
 
         return services;
     }
@@ -36,6 +38,9 @@ public static class DependencyInjection
         services.AddScoped<TicketFilter>();
 
         services.AddScoped<ListTicketsHandler>();
+        services.AddScoped<ListQueuesHandler>();
+        services.AddScoped<ExportTicketsHandler>();
+        services.AddScoped<BulkTicketsHandler>();
         services.AddScoped<CreateTicketHandler>();
         services.AddScoped<UpdateTicketHandler>();
         services.AddScoped<AssignTicketHandler>();

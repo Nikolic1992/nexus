@@ -25,7 +25,19 @@ export default defineConfig({
     strictPort: true,
     // The browser only ever talks to one origin, in development and production alike. That is what
     // lets the refresh token be a SameSite=Strict cookie and removes the need for CORS (ADR 0004).
-    proxy: { '/api': apiUrl },
+    proxy: {
+      '/api': {
+        target: apiUrl,
+        configure: (proxy) => {
+          // Without this, a download that the API breaks off would never end in the browser.
+          proxy.on('proxyRes', (answer, _request, response) => {
+            answer.on('close', () => {
+              if (!answer.complete) response.destroy();
+            });
+          });
+        },
+      },
+    },
   },
   test: {
     environment: 'jsdom',

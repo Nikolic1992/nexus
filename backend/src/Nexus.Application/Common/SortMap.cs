@@ -36,14 +36,24 @@ public sealed class SortMap<TRow>
     public bool IsValid(string? sort) => Parse(sort) is not null;
 
     /// <summary>The caller adds a unique last key, so that rows cannot repeat or go missing between pages.</summary>
-    public IOrderedQueryable<TRow> Apply(IQueryable<TRow> query, string? sort, string fallback)
+    /// <param name="query">The rows.</param>
+    /// <param name="sort">A validated expression, or nothing.</param>
+    /// <param name="fallback">The order when none was asked for.</param>
+    /// <param name="first">Rows that come before all others, whatever the order.</param>
+    public IOrderedQueryable<TRow> Apply(
+        IQueryable<TRow> query, string? sort, string fallback, Expression<Func<TRow, bool>>? first = null)
     {
         var terms = Parse(string.IsNullOrWhiteSpace(sort) ? fallback : sort)
             ?? throw new ArgumentException("The sort expression was not validated.", nameof(sort));
 
+        if (first is not null)
+        {
+            query = query.OrderByDescending(first);
+        }
+
         for (var i = 0; i < terms.Count; i++)
         {
-            query = fields[terms[i].Name](query, terms[i].Descending, i == 0);
+            query = fields[terms[i].Name](query, terms[i].Descending, i == 0 && first is null);
         }
 
         return (IOrderedQueryable<TRow>)query;

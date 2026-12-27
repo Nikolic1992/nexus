@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FluentValidation;
 using Nexus.Application.Common;
 using Nexus.Domain.Entities;
@@ -5,39 +6,43 @@ using Nexus.Domain.Enums;
 
 namespace Nexus.Application.Features.Tickets;
 
-/// <summary>Repeated values of one filter widen it; different filters narrow each other.</summary>
-public sealed record TicketListQuery : IPagedQuery
+/// <summary>
+/// The filters of the ticket list. Whatever works on "the tickets in this view" takes the same ones: the
+/// list, the export, bulk changes and saved views. Repeated values of one filter widen it; different
+/// filters narrow each other.
+/// </summary>
+/// <remarks>
+/// In a body, an unknown name is refused like an unknown parameter of the address: ignoring a misspelt
+/// filter would select more tickets than the caller meant.
+/// </remarks>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record TicketCriteria
 {
     public const string Me = "me";
     public const string None = "none";
 
-    public int Page { get; init; } = 1;
-
-    public int PageSize { get; init; } = 25;
-
     /// <summary>Words from the subject or description, or a ticket number.</summary>
     public string? Search { get; init; }
 
-    /// <summary>For example "-priority,dueAt". A minus sign means descending. The default is "-updatedAt".</summary>
-    public string? Sort { get; init; }
+    // A body can say "status": null, which means the same as leaving it out.
+    public TicketStatus[] Status { get; init => field = value ?? []; } = [];
 
-    public TicketStatus[] Status { get; init; } = [];
+    public TicketPriority[] Priority { get; init => field = value ?? []; } = [];
 
-    public TicketPriority[] Priority { get; init; } = [];
+    public Guid[] DepartmentId { get; init => field = value ?? []; } = [];
 
-    public Guid[] DepartmentId { get; init; } = [];
+    /// <summary>"none" or a team's identifier.</summary>
+    public string[] TeamId { get; init => field = value ?? []; } = [];
 
-    public Guid[] TeamId { get; init; } = [];
-
-    public Guid[] CategoryId { get; init; } = [];
+    public Guid[] CategoryId { get; init => field = value ?? []; } = [];
 
     /// <summary>"me", "none" or a user's identifier.</summary>
-    public string[] Assignee { get; init; } = [];
+    public string[] Assignee { get; init => field = value ?? []; } = [];
 
     /// <summary>"me" or a user's identifier.</summary>
     public string? Requester { get; init; }
 
-    public string[] Tag { get; init; } = [];
+    public string[] Tag { get; init => field = value ?? []; } = [];
 
     public bool Watching { get; init; }
 
@@ -60,28 +65,46 @@ public sealed record TicketListQuery : IPagedQuery
     public DateOnly? ResolvedTo { get; init; }
 }
 
+public sealed record TicketListQuery : TicketCriteria, IPagedQuery
+{
+    public int Page { get; init; } = 1;
+
+    public int PageSize { get; init; } = 25;
+
+    /// <summary>For example "-priority,dueAt". A minus sign means descending. The default is "-updatedAt".</summary>
+    public string? Sort { get; init; }
+}
+
 internal sealed class TicketListQueryValidator : AbstractValidator<TicketListQuery>
+{
+    public TicketListQueryValidator()
+    {
+        this.Paged();
+        Include(new TicketCriteriaValidator());
+        RuleFor(q => q.Sort).TicketSort();
+    }
+}
+
+internal sealed class TicketCriteriaValidator : AbstractValidator<TicketCriteria>
 {
     private const int SearchMaxLength = 200;
     private const int MaxValues = 50;
 
-    public TicketListQueryValidator()
+    public TicketCriteriaValidator()
     {
-        this.Paged();
-
         RuleFor(q => q.Search)
             .MaximumLength(SearchMaxLength).WithMessage($"Search for {SearchMaxLength} characters or fewer.")
             .Must(text => text is null || ValidationRules.IsPrintable(text)).WithMessage("Remove control characters.");
-        RuleFor(q => q.Sort)
-            .Must(TicketSorting.Fields.IsValid)
-            .WithMessage($"Sort by up to three of: {string.Join(", ", TicketSorting.Fields.Names)}.");
         RuleFor(q => q.Status).Must(values => Array.TrueForAll(values, Enum.IsDefined)).WithMessage("Unknown status.");
         RuleFor(q => q.Priority).Must(values => Array.TrueForAll(values, Enum.IsDefined)).WithMessage("Unknown priority.");
+        RuleFor(q => q.TeamId)
+            .Must(values => Array.TrueForAll(values, v => v is TicketCriteria.None || Guid.TryParse(v, out _)))
+            .WithMessage("Use \"none\" or a team's identifier.");
         RuleFor(q => q.Assignee)
-            .Must(values => Array.TrueForAll(values, v => v is TicketListQuery.Me or TicketListQuery.None || Guid.TryParse(v, out _)))
+            .Must(values => Array.TrueForAll(values, v => v is TicketCriteria.Me or TicketCriteria.None || Guid.TryParse(v, out _)))
             .WithMessage("Use \"me\", \"none\" or a user's identifier.");
         RuleFor(q => q.Requester)
-            .Must(value => value is null or TicketListQuery.Me || Guid.TryParse(value, out _))
+            .Must(value => value is null or TicketCriteria.Me || Guid.TryParse(value, out _))
             .WithMessage("Use \"me\" or a user's identifier.");
         RuleFor(q => q.Tag)
             .Must(values => Array.TrueForAll(values, v => v is { Length: <= Domain.Entities.Tag.NameMaxLength } && ValidationRules.IsPrintable(v)))

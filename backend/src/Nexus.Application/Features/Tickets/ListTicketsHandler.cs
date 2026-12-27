@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Common;
 using Nexus.Application.Identity;
@@ -19,6 +20,37 @@ internal sealed class TicketRow
     public Team? Team { get; init; }
 
     public ApplicationUser? Assignee { get; init; }
+}
+
+internal static class TicketRows
+{
+    public static IQueryable<TicketRow> WithNames(this IQueryable<Ticket> tickets, IApplicationDbContext db) =>
+        from ticket in tickets
+        join department in db.Departments on ticket.DepartmentId equals department.Id
+        join requester in db.Users on ticket.RequesterId equals requester.Id
+        from team in db.Teams.Where(t => t.Id == ticket.TeamId).DefaultIfEmpty()
+        from assignee in db.Users.Where(u => u.Id == ticket.AssigneeId).DefaultIfEmpty()
+        select new TicketRow
+        {
+            Ticket = ticket,
+            Department = department,
+            Requester = requester,
+            Team = team,
+            Assignee = assignee,
+        };
+
+    /// <summary>
+    /// The order of the list. Without a chosen one, a ticket whose number was searched for comes first:
+    /// other tickets may mention that number in their text.
+    /// </summary>
+    public static IOrderedQueryable<TicketRow> InOrder(this IQueryable<TicketRow> rows, string? sort, string? search)
+    {
+        var ordered = string.IsNullOrWhiteSpace(sort) && TicketNumber.TryParse(search ?? "", out var number)
+            ? TicketSorting.Fields.Apply(rows, sort, TicketSorting.Default, first: r => r.Ticket.Number == number)
+            : TicketSorting.Fields.Apply(rows, sort, TicketSorting.Default);
+
+        return ordered.ThenByDescending(r => r.Ticket.Id);
+    }
 }
 
 internal static class TicketSorting
@@ -50,6 +82,10 @@ internal static class TicketSorting
         .Add("dueAt", r => r.Ticket.DueAt, isMissing: r => r.Ticket.DueAt == null)
         .Add("createdAt", r => r.Ticket.CreatedAt)
         .Add("updatedAt", r => r.Ticket.UpdatedAt);
+
+    public static IRuleBuilderOptions<T, string?> TicketSort<T>(this IRuleBuilder<T, string?> rule) => rule
+        .Must(Fields.IsValid)
+        .WithMessage($"Sort by up to three of: {string.Join(", ", Fields.Names)}.");
 }
 
 public sealed class ListTicketsHandler(IApplicationDbContext db, TicketFilter filter, TicketViewerReader viewers)
@@ -61,23 +97,9 @@ public sealed class ListTicketsHandler(IApplicationDbContext db, TicketFilter fi
         var tickets = filter.Apply(viewer, query);
         var totalCount = await tickets.CountAsync(cancellationToken);
 
-        var rows =
-            from ticket in tickets
-            join department in db.Departments on ticket.DepartmentId equals department.Id
-            join requester in db.Users on ticket.RequesterId equals requester.Id
-            from team in db.Teams.Where(t => t.Id == ticket.TeamId).DefaultIfEmpty()
-            from assignee in db.Users.Where(u => u.Id == ticket.AssigneeId).DefaultIfEmpty()
-            select new TicketRow
-            {
-                Ticket = ticket,
-                Department = department,
-                Requester = requester,
-                Team = team,
-                Assignee = assignee,
-            };
-
-        var page = await TicketSorting.Fields.Apply(rows, query.Sort, TicketSorting.Default)
-            .ThenByDescending(r => r.Ticket.Id)
+        var page = await tickets
+            .WithNames(db)
+            .InOrder(query.Sort, query.Search)
             .TakePage(query)
             .Select(r => new
             {
@@ -93,13 +115,14 @@ public sealed class ListTicketsHandler(IApplicationDbContext db, TicketFilter fi
                 r.Ticket.DueAt,
                 r.Ticket.CreatedAt,
                 r.Ticket.UpdatedAt,
+                r.Ticket.Version,
             })
             .ToListAsync(cancellationToken);
 
         return new PagedResult<TicketListItem>(
             [.. page.Select(t => new TicketListItem(
                 t.Id, TicketNumber.Format(t.Number), t.Subject, t.Status, t.Priority, t.Department, t.Team,
-                t.Requester, t.Assignee, t.DueAt, t.CreatedAt, t.UpdatedAt))],
+                t.Requester, t.Assignee, t.DueAt, t.CreatedAt, t.UpdatedAt, t.Version))],
             query.Page,
             query.PageSize,
             totalCount);

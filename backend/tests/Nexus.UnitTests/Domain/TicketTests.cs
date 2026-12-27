@@ -56,6 +56,26 @@ public sealed class TicketTests
     }
 
     [Fact]
+    public void A_new_priority_leaves_everything_else_alone()
+    {
+        var ticket = NewTicket();
+        var vpn = Tag.Create(Organization, "vpn");
+        var due = Now.AddDays(2);
+        var category = Guid.NewGuid();
+        ticket.Edit(new TicketEdit("Subject", "Text", TicketPriority.Medium, category, "Hardware", due, [vpn]), null, Actor, Now);
+
+        Assert.False(ticket.ChangePriority(TicketPriority.Medium, Actor, Now));
+        Assert.Equal(2, ticket.Version);
+
+        Assert.True(ticket.ChangePriority(TicketPriority.Critical, Actor, Now));
+        Assert.Equal(("Subject", "Text", category, due), (ticket.Subject, ticket.Description, ticket.CategoryId, ticket.DueAt));
+        Assert.Equal([vpn], ticket.Tags);
+        Assert.Equal((TicketPriority.Critical, 3), (ticket.Priority, ticket.Version));
+        Assert.Equal(
+            (TicketAction.PriorityChanged, 1), (ticket.History.Last().Action, ticket.History.Count(h => h.Action == TicketAction.PriorityChanged)));
+    }
+
+    [Fact]
     public void An_edit_without_a_difference_does_nothing()
     {
         var ticket = NewTicket();

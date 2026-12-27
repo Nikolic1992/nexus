@@ -1,6 +1,13 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query';
-import { fetchComments, fetchHistory, fetchTicket, fetchTickets } from '../api/tickets.api';
-import type { TicketListQuery } from '../list-search';
+import {
+  fetchComments,
+  fetchHistory,
+  fetchQueues,
+  fetchSavedViews,
+  fetchTicket,
+  fetchTickets,
+} from '../api/tickets.api';
+import type { TicketCriteria, TicketListQuery } from '../list-search';
 import { ticketKeys } from './ticket.keys';
 
 interface Page {
@@ -18,12 +25,41 @@ const nextPage = ({ page, pageSize, totalCount }: Page) =>
  */
 const JUST_LOADED = 5_000;
 
+const SEARCH_RESULTS = 8;
+
 export const ticketQueries = {
   list: (query: TicketListQuery) =>
     queryOptions({
       queryKey: ticketKeys.list(query),
       queryFn: ({ signal }) => fetchTickets(query, signal),
       placeholderData: keepPreviousData,
+    }),
+  /** How many tickets match at this moment. */
+  count: (criteria: TicketCriteria) =>
+    queryOptions({
+      queryKey: ticketKeys.count(criteria),
+      queryFn: ({ signal }) => fetchTickets({ ...criteria, pageSize: 1 }, signal),
+      select: ({ totalCount }) => totalCount,
+      staleTime: 0,
+    }),
+  /** The first few that match, best first. The server puts a ticket whose number was typed on top. */
+  search: (text: string) =>
+    queryOptions({
+      queryKey: ticketKeys.search(text),
+      queryFn: ({ signal }) => fetchTickets({ search: text, pageSize: SEARCH_RESULTS }, signal),
+      enabled: text !== '',
+      placeholderData: keepPreviousData,
+    }),
+  queues: () =>
+    queryOptions({
+      queryKey: ticketKeys.queues(),
+      queryFn: ({ signal }) => fetchQueues(signal),
+      staleTime: JUST_LOADED,
+    }),
+  savedViews: () =>
+    queryOptions({
+      queryKey: ticketKeys.savedViews(),
+      queryFn: ({ signal }) => fetchSavedViews(signal),
     }),
   detail: (id: string) =>
     queryOptions({

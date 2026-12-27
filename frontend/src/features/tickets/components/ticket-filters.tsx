@@ -95,7 +95,7 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
           'Department',
           departments.map(({ id, name }) => ({ value: id, label: name })),
         )}
-        {isStaff && menu('teamId', 'Team', teams.map(inDepartment))}
+        {isStaff && menu('teamId', 'Team', [{ value: 'none', label: 'No team' }, ...teams.map(inDepartment)])}
         {mayAssign &&
           search.view !== 'mine' &&
           search.view !== 'unassigned' &&
@@ -157,6 +157,7 @@ export function TicketFilters({ search, onChange }: TicketFiltersProps) {
           size="sm"
           onClick={() => {
             onChange({
+              saved: '',
               search: '',
               overdue: false,
               dueSoon: false,

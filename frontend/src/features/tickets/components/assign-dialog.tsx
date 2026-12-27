@@ -12,6 +12,7 @@ import { withNotice } from '../notice';
 import { ticketQueries } from '../queries/ticket.options';
 import type { TicketDetail } from '../schemas/ticket.schemas';
 import { ActionError } from './action-error';
+import { PlacementFields } from './placement-fields';
 
 interface AssignDialogProps {
   ticket: TicketDetail;
@@ -55,7 +56,6 @@ function AssignForm({ ticket, onDone }: { ticket: TicketDetail; onDone: () => vo
     assigneeId: ticket.assignee?.id ?? '',
   });
   const { data: departments = [] } = useQuery(directoryQueries.departments());
-  const { data: teams = [] } = useQuery(directoryQueries.teams());
 
   const form = useAppForm({
     defaultValues: initial,
@@ -82,66 +82,21 @@ function AssignForm({ ticket, onDone }: { ticket: TicketDetail; onDone: () => vo
   });
 
   const departmentId = useSelector(form.store, (state) => state.values.departmentId);
-  const teamId = useSelector(form.store, (state) => state.values.teamId);
-  const people = useQuery(directoryQueries.assignees({ departmentId, teamId: teamId || undefined }));
   const leavesDepartment = departmentId !== ticket.department.id;
   const target = departments.find(({ id }) => id === departmentId);
 
   return (
     <Form className="mt-5 space-y-4" onSubmit={() => form.handleSubmit()}>
       <ActionError error={assign.error} />
-      <form.AppField
-        name="departmentId"
-        listeners={{
-          onChange: () => {
-            form.setFieldValue('teamId', '');
-            form.setFieldValue('assigneeId', '');
-          },
-        }}
-      >
-        {(field) => (
-          <field.SelectField
-            label="Department"
-            options={departments.map(({ id, name }) => ({ value: id, label: name }))}
-          />
+      <PlacementFields form={form}>
+        {leavesDepartment && (
+          <p className="rounded-md bg-tone-info-surface p-3 text-sm text-tone-info">
+            {target?.name} takes over the ticket with its internal notes.
+            {ticket.category && ' The category is cleared.'}
+            {target && !target.worksHere && ' You will no longer be able to work on it.'}
+          </p>
         )}
-      </form.AppField>
-      {leavesDepartment && (
-        <p className="rounded-md bg-tone-info-surface p-3 text-sm text-tone-info">
-          {target?.name} takes over the ticket with its internal notes.
-          {ticket.category && ' The category is cleared.'}
-          {target && !target.worksHere && ' You will no longer be able to work on it.'}
-        </p>
-      )}
-      <form.AppField
-        name="teamId"
-        listeners={{
-          onChange: () => {
-            form.setFieldValue('assigneeId', '');
-          },
-        }}
-      >
-        {(field) => (
-          <field.SelectField
-            label="Team"
-            placeholder="No team"
-            options={teams
-              .filter((team) => team.departmentId === departmentId)
-              .map(({ id, name }) => ({ value: id, label: name }))}
-          />
-        )}
-      </form.AppField>
-      <form.AppField name="assigneeId">
-        {(field) => (
-          <field.SelectField
-            label="Assignee"
-            placeholder={people.isPending ? 'Loading…' : 'Nobody'}
-            disabled={people.isPending}
-            description={people.isError ? 'The list of people could not be loaded.' : undefined}
-            options={(people.data ?? []).map(({ id, displayName }) => ({ value: id, label: displayName }))}
-          />
-        )}
-      </form.AppField>
+      </PlacementFields>
       <DialogFooter>
         <Button type="button" variant="outline" size="sm" onClick={onDone}>
           Cancel

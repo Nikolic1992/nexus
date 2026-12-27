@@ -1,7 +1,7 @@
 import { cn } from 'cn';
 import { Link } from 'react-router';
-import type { ListSearch } from '@/features/tickets/list-search';
-import { ticketListPath } from '@/features/tickets/list-search';
+import type { ListSearch } from '../list-search';
+import { ticketListPath } from '../list-search';
 
 interface NumberLinkProps {
   value: number;

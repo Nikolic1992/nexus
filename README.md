@@ -4,7 +4,7 @@
 
 NEXUS is an enterprise service management and ticketing platform for IT, HR, Finance, Operations and Customer Support teams.
 
-> **Status: Phase 4 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. SLA and notifications are not built yet. See the [roadmap](docs/roadmap.md).
+> **Status: Phase 5 of 9 complete.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. SLA and notifications are not built yet. See the [roadmap](docs/roadmap.md).
 
 ## Stack
 

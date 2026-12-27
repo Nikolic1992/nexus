@@ -34,6 +34,7 @@ export const ticketListItemSchema = z.object({
   dueAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  version: z.number(),
 });
 
 export const attachmentSchema = z.object({
@@ -53,7 +54,6 @@ export const ticketDetailSchema = ticketListItemSchema.extend({
   requester: requesterSchema,
   resolvedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
-  version: z.number(),
   tags: z.array(z.string()),
   relatedTickets: z.array(
     z.object({ id: z.string(), number: z.string(), subject: z.string(), status: statusSchema }),
@@ -89,6 +89,68 @@ export const historyEntrySchema = z.object({
   occurredAt: z.string(),
 });
 
+/** What became of each ticket of a bulk change. */
+export const bulkResultSchema = z.object({
+  total: z.number(),
+  changed: z.number(),
+  unchanged: z.number(),
+  failures: z.array(
+    z.object({
+      id: z.string(),
+      /** Missing when this user cannot see the ticket. */
+      number: z.string().nullable(),
+      subject: z.string().nullable(),
+      code: z.string(),
+      reason: z.string(),
+    }),
+  ),
+});
+
+export const queueSchema = z.object({
+  department: referenceSchema,
+  /** Null for the tickets that no team has yet. */
+  team: referenceSchema.nullable(),
+  open: z.number(),
+  unassigned: z.number(),
+  overdue: z.number(),
+  urgent: z.number(),
+  waitingSince: z.string().nullable(),
+});
+
+const manySchema = z.array(z.string()).default([]);
+const daySchema = z.string().nullish();
+
+/**
+ * The filters of the list as bodies carry them. Strict, because a filter that this version does not know
+ * would otherwise be dropped without a word.
+ */
+export const criteriaSchema = z.strictObject({
+  search: z.string().nullish(),
+  status: z.array(statusSchema).default([]),
+  priority: z.array(prioritySchema).default([]),
+  departmentId: manySchema,
+  teamId: manySchema,
+  categoryId: manySchema,
+  assignee: manySchema,
+  tag: manySchema,
+  requester: z.string().nullish(),
+  watching: z.boolean().default(false),
+  overdue: z.boolean().default(false),
+  dueSoon: z.boolean().default(false),
+  createdFrom: daySchema,
+  createdTo: daySchema,
+  resolvedFrom: daySchema,
+  resolvedTo: daySchema,
+});
+
+export const savedViewSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Null when the filters no longer exist, on the server or in this version of the app. */
+  filter: criteriaSchema.nullable().catch(null),
+  sort: z.string().nullable(),
+});
+
 export function pageOf<T extends z.ZodType>(item: T) {
   return z.object({
     items: z.array(item),
@@ -104,4 +166,8 @@ export type TicketListItem = z.infer<typeof ticketListItemSchema>;
 export type TicketDetail = z.infer<typeof ticketDetailSchema>;
 export type TicketAttachment = z.infer<typeof attachmentSchema>;
 export type TicketComment = z.infer<typeof commentSchema>;
+export type BulkResult = z.infer<typeof bulkResultSchema>;
+export type TicketQueue = z.infer<typeof queueSchema>;
+export type SavedCriteria = z.infer<typeof criteriaSchema>;
+export type SavedView = z.infer<typeof savedViewSchema>;
 export type HistoryEntry = z.infer<typeof historyEntrySchema>;

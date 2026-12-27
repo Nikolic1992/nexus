@@ -165,6 +165,11 @@ public sealed class Ticket : Entity, IAuditable
         return true;
     }
 
+    /// <summary>Returns false when the ticket already has this priority.</summary>
+    public bool ChangePriority(TicketPriority priority, Guid actorId, DateTimeOffset now) =>
+        // The names are for the history of a category that changes, which this one does not.
+        Edit(new TicketEdit(Subject, Description, priority, CategoryId, null, DueAt, tags), null, actorId, now);
+
     /// <summary>
     /// Assigns the ticket, or transfers it to another team. A category belongs to one department, so moving
     /// to another department clears it. Returns false when nothing differs.

@@ -1,26 +1,36 @@
 import { mutationOptions, type QueryClient } from '@tanstack/react-query';
 import { directoryKeys } from '@/features/directory/queries/directory.keys';
 import { shouldRetry } from '@/lib/api';
+import { saveFile } from '@/lib/save-file';
 import {
   type AssignTicketBody,
+  type BulkChange,
+  type BulkTarget,
   type CommentBody,
   type CreateTicketBody,
   deleteRelated,
+  deleteSavedView,
   deleteTicket,
+  type ExportRequest,
   fetchAttachment,
+  fetchExport,
   patchTicket,
   postAssignment,
   postAttachment,
+  postBulk,
   postComment,
   postRelated,
+  postSavedView,
   postStatus,
   postTicket,
+  putSavedView,
   putWatch,
+  type SavedViewBody,
   type UpdateTicketBody,
 } from '../api/tickets.api';
 import { ticketKeys } from '../queries/ticket.keys';
 import { ticketQueries } from '../queries/ticket.options';
-import type { TicketAttachment, TicketDetail, TicketStatus } from '../schemas/ticket.schemas';
+import type { SavedView, TicketAttachment, TicketDetail, TicketStatus } from '../schemas/ticket.schemas';
 
 export interface FailedFile {
   file: File;
@@ -173,15 +183,56 @@ export function removeRelatedOptions(queryClient: QueryClient, ticketId: string)
 export function downloadAttachmentOptions() {
   return mutationOptions({
     mutationFn: async ({ id, fileName }: TicketAttachment) => {
-      const url = URL.createObjectURL(await fetchAttachment(id));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      link.click();
-      // Released later, because some browsers start reading only after the click has been handled.
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-      }, 60_000);
+      const { content } = await fetchAttachment(id);
+      saveFile(content, fileName);
     },
+  });
+}
+
+/** Nothing is saved unless the whole file has arrived. */
+export function exportTicketsOptions() {
+  return mutationOptions({
+    mutationFn: async (request: ExportRequest) => {
+      const { content, fileName } = await fetchExport(request);
+      saveFile(content, fileName ?? 'nexus-tickets.csv');
+    },
+  });
+}
+
+export function bulkChangeOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: ({ body, key }: { body: BulkTarget & BulkChange; key: string }) => postBulk(body, key),
+    // Safe, because the key makes a repeated request complete the first one.
+    retry: shouldRetry,
+    // Also after a failure: some of the tickets may have changed before it.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ticketKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: ticketKeys.details() });
+    },
+  });
+}
+
+/** Creates a view, or replaces the one with this id. */
+export function saveViewOptions(queryClient: QueryClient) {
+  const { queryKey } = ticketQueries.savedViews();
+
+  return mutationOptions({
+    mutationFn: ({ id, body }: { id?: string; body: SavedViewBody }) =>
+      id === undefined ? postSavedView(body) : putSavedView(id, body),
+    onSuccess: async (saved) => {
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, (views: SavedView[] = []) =>
+        [...views.filter(({ id }) => id !== saved.id), saved].toSorted((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      );
+    },
+  });
+}
+
+export function deleteViewOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: (id: string) => deleteSavedView(id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ticketKeys.savedViews() }),
   });
 }

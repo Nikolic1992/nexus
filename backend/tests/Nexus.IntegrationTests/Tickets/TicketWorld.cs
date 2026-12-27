@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
@@ -85,6 +86,21 @@ internal sealed class TicketWorld : IDisposable
         people.Add(person);
         return person;
     }
+
+    /// <summary>
+    /// Adds many tickets of IT without going through the API, and without history. Their subjects are the
+    /// word, a number and the padding.
+    /// </summary>
+    public Task<int> FillAsync(Person requester, int count, string word, string padding = "") => Host.WithDbAsync(db =>
+        db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO nexus.tickets (id, organization_id, number, subject, description, status, priority,
+                requester_id, department_id, version, created_at, updated_at)
+            SELECT gen_random_uuid(), {Organization.Id}, nextval('nexus.ticket_numbers'), {word} || ' ' || i || {padding}, 'x', 'New', 'Medium',
+                {requester.Id}, {It.Id}, 1, now(), now()
+            FROM generate_series(1, {count}) i
+            """,
+            TestContext.Current.CancellationToken));
 
     public void Dispose() => people.ForEach(p => p.Browser.Dispose());
 }

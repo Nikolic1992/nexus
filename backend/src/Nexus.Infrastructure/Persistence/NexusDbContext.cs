@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -51,9 +52,22 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options)
 
     public DbSet<Tag> Tags => Set<Tag>();
 
+    public DbSet<SavedView> SavedViews => Set<SavedView>();
+
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+
+    public async IAsyncEnumerable<T> StreamAsync<T>(
+        IQueryable<T> query, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await using var rows = new StreamingStrategy(this).Start(query, cancellationToken);
+
+        while (await rows.MoveNextAsync())
+        {
+            yield return rows.Current;
+        }
+    }
 
     public Task<T> ExecuteInTransactionAsync<T>(
         Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken) =>

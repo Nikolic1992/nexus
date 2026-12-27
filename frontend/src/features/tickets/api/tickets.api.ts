@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import { apiDownload, apiRequest } from '@/lib/api';
-import type { TicketListQuery } from '../list-search';
+import type { TicketCriteria, TicketListQuery } from '../list-search';
 import {
   attachmentSchema,
+  bulkResultSchema,
   commentSchema,
   historyEntrySchema,
   pageOf,
+  queueSchema,
+  savedViewSchema,
   ticketDetailSchema,
   ticketListItemSchema,
   type TicketPriority,
@@ -45,13 +48,31 @@ export interface AssignTicketBody {
   assigneeId: string | null;
 }
 
+/** Either tickets, each with the version that was on the screen, or everything that matches the filters. */
+export type BulkTarget = { tickets: readonly { id: string; version: number }[] } | { filter: TicketCriteria };
+
+export type BulkChange =
+  { status: TicketStatus } | { priority: TicketPriority } | { placement: Omit<AssignTicketBody, 'version'> };
+
+export type ExportRequest = { sort: string } & ({ ids: readonly string[] } | { filter: TicketCriteria });
+
+export interface SavedViewBody {
+  name: string;
+  filter: TicketCriteria;
+  sort: string;
+}
+
 export interface CommentBody {
   body: string;
   isInternal: boolean;
 }
 
-export function fetchTickets(query: TicketListQuery, signal: AbortSignal) {
+export function fetchTickets(query: Partial<TicketListQuery>, signal: AbortSignal) {
   return apiRequest('/tickets', { schema: pageOf(ticketListItemSchema), query, signal });
+}
+
+export function fetchQueues(signal: AbortSignal) {
+  return apiRequest('/queues', { schema: z.array(queueSchema), signal });
 }
 
 export function fetchTicket(id: string, signal: AbortSignal) {
@@ -85,6 +106,33 @@ export function postAssignment(id: string, body: AssignTicketBody) {
 
 export function postStatus(id: string, body: { version: number; status: TicketStatus }) {
   return apiRequest(`/tickets/${id}/status`, { method: 'POST', schema: ticketDetailSchema, body });
+}
+
+/** The key is required: a repeated request completes the first one instead of starting another. */
+export function postBulk(body: BulkTarget & BulkChange, idempotencyKey: string) {
+  return apiRequest('/tickets/bulk', { method: 'POST', schema: bulkResultSchema, body, idempotencyKey });
+}
+
+export function fetchExport({ sort, ...request }: ExportRequest) {
+  return 'ids' in request
+    ? apiDownload('/tickets/export', { method: 'POST', body: { ids: request.ids, sort } })
+    : apiDownload('/tickets/export', { query: { ...request.filter, sort } });
+}
+
+export function fetchSavedViews(signal: AbortSignal) {
+  return apiRequest('/saved-views', { schema: z.array(savedViewSchema), signal });
+}
+
+export function postSavedView(body: SavedViewBody) {
+  return apiRequest('/saved-views', { method: 'POST', schema: savedViewSchema, body });
+}
+
+export function putSavedView(id: string, body: SavedViewBody) {
+  return apiRequest(`/saved-views/${id}`, { method: 'PUT', schema: savedViewSchema, body });
+}
+
+export function deleteSavedView(id: string) {
+  return apiRequest(`/saved-views/${id}`, { method: 'DELETE', schema: noContent });
 }
 
 export function deleteTicket(id: string, version: number) {

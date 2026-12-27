@@ -82,7 +82,7 @@ Permissions are not stored in the JWT. They are read per request through a short
 | Finding out who has an account | Sign-in gives one answer, in the same time, for an unknown address, a wrong password and a locked account. Registration does reveal that an address is taken |
 | SQL injection | Parameterised queries; sort and filter names map through an allowlist to expressions |
 | CSRF | Only `/auth` endpoints receive the cookie; `SameSite=Strict` plus a `Sec-Fetch-Site` or `Origin` check |
-| CSV formula injection | Cells starting with `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'` |
+| CSV formula injection | Cells whose first character, after any spaces, is `=`, `+`, `-`, `@` (or its full-width form), a tab or a line break are prefixed with `'` |
 | Malicious uploads | Extension and content-signature allowlist, size limit, random stored names, downloads served as attachments |
 | Log leakage | No request bodies, tokens or connection strings in logs; malformed correlation IDs are discarded |
 
@@ -92,6 +92,7 @@ Permissions are not stored in the JWT. They are read per request through a short
 | --- | --- | --- |
 | Two agents edit one ticket | `version` column as EF concurrency token, sent back by the client; mismatch gives 409 | [0005](adr/0005-ticket-numbers-and-versions.md) |
 | Two tickets created at once | PostgreSQL sequence. Gaps are possible; duplicates are not | [0005](adr/0005-ticket-numbers-and-versions.md) |
+| Someone changes a ticket during a bulk change | Each ticket carries the version the user saw. A mismatch leaves that ticket alone and is reported | |
 | A client retries a create | `Idempotency-Key` row inserted in the same transaction as the work | [0006](adr/0006-outbox-and-idempotency.md) |
 | A crash between save and notify | Transactional outbox: at-least-once delivery with idempotent consumers | [0006](adr/0006-outbox-and-idempotency.md) |
 | Two API instances run the same job | `FOR UPDATE SKIP LOCKED` when claiming; conditional updates when marking | [0006](adr/0006-outbox-and-idempotency.md) |
@@ -107,6 +108,24 @@ The ticket change, its history row and its outbox message always share one trans
 3. Change the ticket through a method of `Ticket`, which checks the rules, records history and raises `Version`.
 4. Save. For something that creates a record, run the whole operation through `IIdempotentExecutor` instead; it opens the transaction itself.
 
+## Bulk changes
+
+`BulkTicketsHandler` first decides which tickets it will change and stores that list under the idempotency key. Then it changes them one by one, through the same checks and `Ticket` methods as the single commands.
+
+- Each ticket has its own transaction, so locks are short, one refusal does not undo the others, and the outbox stays complete. `ExecuteUpdate` would skip the rules, the history and the outbox.
+- Each ticket also has its own idempotency record. Its key is a hash of the request's key and the ticket. A repeated request therefore skips what is done and completes the rest.
+- A refusal is anything that the single command would answer with 403, 404, 409 or 422. Any other failure ends the request, and repeating it continues.
+- The limit is 500 tickets. That took 1.9 seconds on a development machine with 300,000 tickets.
+
+## Exports
+
+`ExportTicketsHandler` starts from `TicketFilter.Apply`, as the list does, and writes rows while it reads them.
+
+- **Reading.** With `EnableRetryOnFailure`, EF Core holds a complete result in memory before it returns the first row, even from `AsAsyncEnumerable`. Large results must go through `IApplicationDbContext.StreamAsync`, which avoids that (`StreamingStrategy`) and never repeats a query. `TicketExportTests` fails if an export is no longer streamed.
+- **Writing.** Every 32 KB are sent at once, and a slow reader slows the query down.
+- **Failing.** Nothing catches an error after the first bytes. Kestrel then breaks the connection, which is the only way to tell the client that the file is incomplete.
+- **Measured** with 300,033 tickets, 37 MB and 0.8 seconds: the process stayed between 97 and 133 MB of private memory, against 114 MB for an export of 2,825 tickets. A slow reader made no difference.
+
 ## Caching
 
 `HybridCache` keeps a 30-second in-memory copy in front of Redis and merges concurrent misses for one key into a single load. [ADR 0003](adr/0003-hybrid-cache.md) covers the trade-offs.
@@ -117,7 +136,7 @@ The ticket change, its history row and its outbox message always share one trans
 | User roles, permissions and security stamp | `perm:{user}` | 60 s, Redis only | Sign-in, password change. Role changes will invalidate it from Phase 8 |
 | Dashboard aggregates | `dash:{org}:{scope}:{report}:{from}-{to}` | 60 s | Expiry only |
 
-Tickets are never cached: they change constantly, and stale status misleads agents. The dashboard's recent activity is not cached either.
+Tickets are never cached: they change constantly, and stale status misleads agents. The dashboard's recent activity and the queues are not cached either.
 
 `{scope}` is `TicketViewer.Scope`. It is `all` for people who see the whole organisation, who can share one entry. For everyone else it holds the user, because people also see tickets they asked for, and a hash of their departments, so a change of team takes effect at once. Anything that decides what a viewer sees must be part of it.
 

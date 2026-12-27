@@ -42,15 +42,26 @@ export async function apiRequest<TSchema extends z.ZodType>(
   return result.data;
 }
 
-/** Reads a file. A plain link cannot do this, because it would not carry the access token. */
-export async function apiDownload(path: `/${string}`): Promise<Blob> {
-  const response = await exchange(path, {});
+/**
+ * Reads a file. A plain link cannot do this, because it would not carry the access token. The file is
+ * complete when this resolves: a connection that ends early rejects with NetworkError.
+ */
+export async function apiDownload(
+  path: `/${string}`,
+  options: Pick<RequestOptions, 'method' | 'query' | 'body'> = {},
+): Promise<{ content: Blob; fileName: string | undefined }> {
+  const response = await exchange(path, options);
 
   try {
-    return await response.blob();
+    return { content: await response.blob(), fileName: fileNameOf(response) };
   } catch (error) {
     throw new NetworkError(error);
   }
+}
+
+/** The plain form of the name only. The API uses no other for the files it makes up itself. */
+function fileNameOf(response: Response): string | undefined {
+  return /filename="?([\w.-]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
 }
 
 /** The only place that calls fetch. Resolves with a successful response. */

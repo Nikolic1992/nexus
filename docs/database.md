@@ -1,6 +1,6 @@
 # Database design
 
-PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema. The tables for accounts and tickets exist, together with `outbox_messages` and `idempotency_records`. SLA, workflow, notifications, saved views and `audit_log` are the target design.
+PostgreSQL 17, reached only through EF Core and Npgsql. All tables live in the private `nexus` schema. The tables for accounts and tickets exist, together with `saved_views`, `outbox_messages` and `idempotency_records`. SLA, workflow, notifications and `audit_log` are the target design.
 
 ## Conventions
 
@@ -142,8 +142,8 @@ erDiagram
 - **Related ticket.** One row per pair, with the smaller identifier first, so a link cannot exist twice. It appears on both tickets.
 - **Idempotency record.** Has no response status, because only a successful request leaves a record.
 - **Ticket assignment.** Holds the periods during which each agent owned a ticket. Agent performance reports need those intervals, and they are awkward to rebuild from the history table.
-- **Saved view.** Added to the original entity list. The spec asks for saved views but names no entity to hold them.
-- **Queues** have no table. A queue is a named filter over tickets, such as "unassigned in IT".
+- **Saved view.** Added to the original entity list. The spec asks for saved views but names no entity to hold them. The filters are `jsonb` in the form the API accepts, and are validated again when read. `(user_id, name)` is unique. Rows disappear with their user.
+- **Queues** have no table. A queue is the unfinished tickets of one team, or those of a department that have no team.
 - **SLA tracking.** `due_at` is computed once and recomputed on pause, resume or policy change. The background job then needs only an indexed comparison.
 
 ## Indexes for tickets

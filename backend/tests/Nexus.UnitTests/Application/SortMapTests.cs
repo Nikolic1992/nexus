@@ -20,6 +20,13 @@ public sealed class SortMapTests
         Assert.Equal(expected, string.Concat(Fields.Apply(Rows, sort, "name").Select(r => r.Name)));
 
     [Theory]
+    [InlineData(null, "cabd")]
+    [InlineData("-name", "cdba")]
+    [InlineData("size,name", "cbda")]
+    public void Rows_that_come_first_do_so_in_every_order(string? sort, string expected) =>
+        Assert.Equal(expected, string.Concat(Fields.Apply(Rows, sort, "name", first: r => r.Name == "c").Select(r => r.Name)));
+
+    [Theory]
     [InlineData("password")]
     [InlineData("Name")]
     [InlineData("name desc")]

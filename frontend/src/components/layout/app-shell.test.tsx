@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { renderApp, signedIn, stubFetch } from '@/test/render-app';
+import { renderApp, signedIn, stubFetch, testUser } from '@/test/render-app';
+import { listItem, page, stubTicketApi } from '@/test/ticket-data';
 
 describe('Application shell', () => {
   beforeEach(() => {
@@ -36,6 +37,35 @@ describe('Application shell', () => {
 
     expect(document.documentElement).toHaveClass('dark');
     expect(localStorage.getItem('nexus.theme')).toBe('dark');
+  });
+
+  it('leads staff to their work, all tickets and the queues, and says which of them is open', async () => {
+    stubTicketApi({ 'GET /tickets': () => page([listItem()]) });
+    const { router } = renderApp('/tickets?view=mine');
+
+    expect(await screen.findByRole('heading', { name: 'My work', level: 1 })).toBeInTheDocument();
+    const navigation = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(navigation.getAllByRole('link').map((link) => link.textContent)).toEqual(
+      expect.arrayContaining(['Overview', 'My work', 'All tickets', 'Queues', 'System status']),
+    );
+    expect(navigation.getByRole('link', { current: 'page' })).toHaveTextContent('My work');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('My work');
+
+    await userEvent.click(navigation.getByRole('link', { name: 'All tickets' }));
+
+    expect(await screen.findByRole('heading', { name: 'Tickets', level: 1 })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+    expect(navigation.getByRole('link', { current: 'page' })).toHaveTextContent('All tickets');
+  });
+
+  it('offers a requester their tickets, and no queues', async () => {
+    stubTicketApi({ 'GET /tickets': () => page([listItem()]) }, testUser);
+    renderApp('/tickets');
+
+    expect(await screen.findByRole('heading', { name: 'My tickets', level: 1 })).toBeInTheDocument();
+    const navigation = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(navigation.getByRole('link', { current: 'page' })).toHaveTextContent('My tickets');
+    expect(navigation.queryByRole('link', { name: 'Queues' })).not.toBeInTheDocument();
   });
 
   it('offers a way back from an unknown address', async () => {

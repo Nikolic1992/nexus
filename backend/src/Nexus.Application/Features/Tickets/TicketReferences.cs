@@ -66,11 +66,15 @@ public sealed class TicketReferences(IApplicationDbContext db, ITicketSql sql, T
     }
 
     /// <summary>The names behind a ticket's current placement, whether or not they could still be chosen.</summary>
-    public async Task<PlacementNames> CurrentNamesAsync(Ticket ticket, CancellationToken cancellationToken) => new(
-        await db.Departments.Where(d => d.Id == ticket.DepartmentId).Select(d => d.Name).SingleAsync(cancellationToken),
-        await db.Teams.Where(t => t.Id == ticket.TeamId).Select(t => t.Name).SingleOrDefaultAsync(cancellationToken),
-        await db.Users.Where(u => u.Id == ticket.AssigneeId).Select(u => u.DisplayName).SingleOrDefaultAsync(cancellationToken),
-        await CategoryNameAsync(ticket.CategoryId, cancellationToken));
+    public Task<PlacementNames> CurrentNamesAsync(Ticket ticket, CancellationToken cancellationToken) =>
+        db.Departments
+            .Where(d => d.Id == ticket.DepartmentId)
+            .Select(d => new PlacementNames(
+                d.Name,
+                db.Teams.Where(t => t.Id == ticket.TeamId).Select(t => t.Name).SingleOrDefault(),
+                db.Users.Where(u => u.Id == ticket.AssigneeId).Select(u => u.DisplayName).SingleOrDefault(),
+                db.TicketCategories.Where(c => c.Id == ticket.CategoryId).Select(c => c.Name).SingleOrDefault()))
+            .SingleAsync(cancellationToken);
 
     public Task<string?> CategoryNameAsync(Guid? categoryId, CancellationToken cancellationToken) =>
         db.TicketCategories.Where(c => c.Id == categoryId).Select(c => c.Name).SingleOrDefaultAsync(cancellationToken);

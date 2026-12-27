@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Interfaces;
 using Nexus.Domain.Entities;
-using Nexus.Domain.Enums;
 
 namespace Nexus.Application.Features.Dashboard;
 
@@ -18,47 +17,11 @@ public sealed class DashboardWorkloadHandler(DashboardCache cache, TicketViewerR
 
         return await cache.GetAsync(viewer, "workload", period: null, async (db, ct) =>
         {
-            var counts = await db.Tickets
-                .HandledBy(viewer)
-                .Unfinished()
-                .GroupBy(t => new { t.DepartmentId, t.TeamId })
-                .Select(g => new
-                {
-                    g.Key.DepartmentId,
-                    g.Key.TeamId,
-                    Open = g.Count(),
-                    Unassigned = g.Count(t => t.AssigneeId == null),
-                    Overdue = g.Count(t => t.DueAt < now),
-                    Urgent = g.Count(t => t.Priority == TicketPriority.Critical || t.Priority == TicketPriority.High),
-                })
-                .ToListAsync(ct);
-
-            // Teams without work are listed too, because they are the ones that could take some.
-            var teams = await (
-                from team in db.Teams
-                join department in db.Departments on team.DepartmentId equals department.Id
-                where department.OrganizationId == viewer.OrganizationId
-                    && (viewer.SeesWholeOrganization || viewer.DepartmentIds.Contains(department.Id))
-                select new { Team = new NamedReference(team.Id, team.Name), team.IsActive, DepartmentId = department.Id })
-                .ToListAsync(ct);
-            var departments = await db.Departments
-                .Where(d => d.OrganizationId == viewer.OrganizationId)
-                .Select(d => new NamedReference(d.Id, d.Name))
-                .ToDictionaryAsync(d => d.Id, ct);
-
-            var withTeam = teams
-                .Select(t => (t.Team, t.IsActive, t.DepartmentId, Count: counts.Find(c => c.TeamId == t.Team.Id)))
-                .Where(t => t.IsActive || t.Count is not null)
-                .Select(t => new TeamWorkload(
-                    departments[t.DepartmentId], t.Team,
-                    t.Count?.Open ?? 0, t.Count?.Unassigned ?? 0, t.Count?.Overdue ?? 0, t.Count?.Urgent ?? 0));
-            var withoutTeam = counts
-                .Where(c => c.TeamId is null)
-                .Select(c => new TeamWorkload(
-                    departments[c.DepartmentId], Team: null, c.Open, c.Unassigned, c.Overdue, c.Urgent));
+            var queues = await db.ReadAsync(viewer, now, ct);
 
             return new DashboardWorkload(
-                [.. withTeam.Concat(withoutTeam)
+                [.. queues
+                    .Select(q => new TeamWorkload(q.Department, q.Team, q.Open, q.Unassigned, q.Overdue, q.Urgent))
                     .OrderByDescending(t => t.Open)
                     .ThenBy(t => t.Department.Name, StringComparer.Ordinal)
                     .ThenBy(t => t.Team?.Name, StringComparer.Ordinal)],

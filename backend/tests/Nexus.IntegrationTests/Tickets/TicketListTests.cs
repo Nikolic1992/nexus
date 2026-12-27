@@ -62,6 +62,8 @@ public sealed class TicketListTests(NexusApiFactory factory)
             ($"departmentId={world.It.Id}", "abd"),
             ($"departmentId={world.It.Id}&priority=High", "b"),
             ($"teamId={world.Desk.Id}&teamId={world.Network.Id}", "ab"),
+            ("teamId=none", "cd"),
+            ($"teamId=none&teamId={world.Desk.Id}", "acd"),
             ($"categoryId={world.Hardware.Id}", "a"),
             ("assignee=none", "cd"),
             ($"assignee={agent.Id}", "a"),
@@ -127,6 +129,7 @@ public sealed class TicketListTests(NexusApiFactory factory)
     [InlineData("status=99")]
     [InlineData("priority=1;2")]
     [InlineData("departmentId=abc")]
+    [InlineData("teamId=me")]
     [InlineData("assignee=someone")]
     [InlineData("requester=none")]
     [InlineData("watching=maybe")]
@@ -188,6 +191,24 @@ public sealed class TicketListTests(NexusApiFactory factory)
         }
 
         Assert.Equal(2, (await ListAsync(admin, "search=%20%20")).TotalCount);
+    }
+
+    [Fact]
+    public async Task A_ticket_whose_number_is_typed_comes_before_those_that_mention_it()
+    {
+        using var world = await TicketWorld.CreateAsync(factory);
+        var requester = await world.AddAsync(Roles.Requester);
+        var agent = await world.AddAsync(Roles.Agent, world.Desk);
+        var ticket = await agent.OpenAsync(world.It, "The one");
+        var mention = await agent.OpenAsync(world.It, $"Same as {ticket.Number}");
+        await requester.OpenAsync(world.It, $"Like {ticket.Number}");
+
+        var byDefault = await ListAsync(agent, $"search={ticket.Number}&pageSize=2");
+        Assert.Equal((ticket.Id, 3), (byDefault.Items[0].Id, byDefault.TotalCount));
+        // Whoever asks for an order gets that order.
+        Assert.Equal(mention.Id, (await ListAsync(agent, $"search={ticket.Number}&sort=-subject")).Items[1].Id);
+        // The number of a ticket that is out of reach finds nothing but one's own.
+        Assert.Equal([$"Like {ticket.Number}"], (await ListAsync(requester, $"search={ticket.Number}")).Items.Select(t => t.Subject));
     }
 
     [Fact]

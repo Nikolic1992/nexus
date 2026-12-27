@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { NumberLink } from '@/features/tickets/components/number-link';
 import { formatDuration } from '@/lib/format';
 import { averageUnit, bucketTitle, bucketWords } from '../buckets';
 import type { Period } from '../period';
@@ -9,7 +10,6 @@ import { dashboardQueries } from '../queries/dashboard.options';
 import type { DashboardTrends, TrendPoint } from '../schemas/dashboard.schemas';
 import { chartArea } from './chart-style';
 import { ChartPanel } from './chart-panel';
-import { NumberLink } from './number-link';
 
 // The chart library is larger than the rest of the page, which therefore does not wait for it.
 const CreatedResolvedChart = lazy(async () => ({

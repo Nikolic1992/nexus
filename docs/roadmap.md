@@ -9,7 +9,7 @@
 | 2 ✅ | Accounts, sessions, permissions, **rate limits on sign-in** | Tests show that a replayed refresh token revokes its family and that missing permissions return 403 |
 | 3 ✅ | Tickets, **including version checks, idempotency, history and outbox writes** | Tests cover concurrent edits, duplicate creates and every status transition |
 | 4 ✅ | Dashboard | Every number matches a query over seeded data; users see only their scope |
-| 5 | Shared table, bulk actions, saved views, CSV | Export equals the filtered list, streams, and escapes formulas |
+| 5 ✅ | Shared table, bulk actions, saved views, CSV | Export equals the filtered list, streams, and escapes formulas |
 | 6 | SLA and workflow engine | Tests cover weekends, holidays, daylight saving changes and pauses |
 | 7 | Outbox dispatcher hardening, caching, query tuning | Targets measured on 100,000 tickets |
 | 8 | Notifications and administration | A retried event never notifies twice |
@@ -52,7 +52,19 @@
 | An attachment or comment cannot be edited or removed | Not in the requirements. Deleting the ticket hides both | When it is asked for |
 | Two simultaneous uploads can exceed 50 files by one or two | The limit guards against abuse, so it is not worth a lock | Not planned |
 | Files are not scanned for viruses | Needs a scanning service | Phase 9 decides |
-| Speed has not been measured systematically with many tickets | Needs the 100,000-ticket data set | Phase 7 |
+| Speed has not been measured systematically with many tickets | Exports, bulk changes and a few lists were timed on 300,000 tickets in Phase 5. The rest needs the same | Phase 7 |
+
+## Known limits of lists, bulk changes and exports
+
+| Limit | Why | When it changes |
+| --- | --- | --- |
+| At most 500 tickets per bulk change. More matches are refused as a whole | Each ticket is checked and saved by itself. 500 took about 2 seconds, and a request has to end before proxies give up | A background job, if larger changes are needed |
+| No bulk deletion, and no bulk change of tags, category or due date | Not asked for. Deleting many tickets at once deserves its own confirmation | When it is asked for |
+| The browser holds a complete export in memory until it is saved | Only then can it tell a complete file from a broken one. 300,000 tickets are 37 MB | If exports become much larger |
+| An export always has the same columns | It holds what the list can show, whichever columns are visible | When someone needs it |
+| The arrangement of columns stays in one browser | A phone and a wide screen need different columns | Not planned |
+| Saved views cannot be shared | The spec asks for views per user. The address of a list can be sent instead | When it is asked for |
+| The search in the top bar finds tickets only | There are no other lists yet | Phase 8 |
 
 ## Known limits of the dashboard
 
@@ -62,7 +74,7 @@
 | The time to resolve is a mean, which one very old ticket can distort | EF Core cannot translate a median. The table shows how many tickets each average rests on | When the mean misleads someone |
 | It is calendar time, not working time | Business hours arrive with the SLA engine | Phase 6 |
 | Figures can be up to two minutes old | One minute in the server's cache and one in the browser | Not planned |
-| Tickets without a team, and single hours, are not links | The ticket list has no such filters | When someone needs it |
+| Single hours are not links | The ticket list filters by day | When someone needs it |
 | Moving a ticket moves its past figures to the new department | Reports describe tickets as they are now | Phase 8 reports, if history is needed |
 
 ## Versions held back on purpose

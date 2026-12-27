@@ -11,7 +11,14 @@ import { ThemeMenu } from './theme-menu';
 
 const COLLAPSED_KEY = 'nexus.sidebar-collapsed';
 
-export function AppShell({ accountMenu }: { accountMenu: ReactNode }) {
+interface AppShellProps {
+  /** Decide which destinations the navigation offers. */
+  permissions: readonly string[];
+  search: ReactNode;
+  accountMenu: ReactNode;
+}
+
+export function AppShell({ permissions, search, accountMenu }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(() => readPreference(COLLAPSED_KEY) === 'true');
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -48,7 +55,7 @@ export function AppShell({ accountMenu }: { accountMenu: ReactNode }) {
           collapsed ? 'w-14' : 'w-58',
         )}
       >
-        <SidebarContent collapsed={collapsed} />
+        <SidebarContent permissions={permissions} collapsed={collapsed} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -63,6 +70,7 @@ export function AppShell({ accountMenu }: { accountMenu: ReactNode }) {
               <SheetTitle className="sr-only">Navigation</SheetTitle>
               <SheetDescription className="sr-only">Go to another part of NEXUS</SheetDescription>
               <SidebarContent
+                permissions={permissions}
                 onNavigate={() => {
                   setMobileOpen(false);
                 }}
@@ -85,9 +93,10 @@ export function AppShell({ accountMenu }: { accountMenu: ReactNode }) {
             <PanelLeftIcon aria-hidden />
           </Button>
 
-          <Breadcrumbs />
+          <Breadcrumbs permissions={permissions} />
 
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {search}
             <ThemeMenu />
             {accountMenu}
           </div>

@@ -43,6 +43,8 @@ public interface IApplicationDbContext
 
     DbSet<Tag> Tags { get; }
 
+    DbSet<SavedView> SavedViews { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 
     /// <summary>
@@ -50,4 +52,11 @@ public interface IApplicationDbContext
     /// tracker is emptied before each attempt, so the operation must load every entity it changes.
     /// </summary>
     Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads a result of any size row by row. An ordinary query holds its complete result in memory first,
+    /// so that it can be repeated after a transient failure. This one is not repeated: a failure half way
+    /// reaches the caller.
+    /// </summary>
+    IAsyncEnumerable<T> StreamAsync<T>(IQueryable<T> query, CancellationToken cancellationToken);
 }

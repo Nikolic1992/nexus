@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { stubFetch } from '@/test/render-app';
-import { apiRequest, ApiError, ContractError, NetworkError } from '.';
+import { apiDownload, apiRequest, ApiError, ContractError, NetworkError } from '.';
 
 const schema = z.object({ id: z.number() });
 
@@ -79,5 +79,41 @@ describe('apiRequest', () => {
     const error = await failureOf(apiRequest('/things', { schema, signal: controller.signal }));
 
     expect(error).toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('apiDownload', () => {
+  it('returns the file under the name that the server gave it', async () => {
+    const fetchStub = stubFetch(
+      () =>
+        new Response('a,b', {
+          headers: { 'Content-Disposition': 'attachment; filename=nexus-tickets-2027-01-04.csv' },
+        }),
+    );
+
+    const { content, fileName } = await apiDownload('/things/export', {
+      method: 'POST',
+      body: { ids: ['1'] },
+    });
+
+    expect(await content.text()).toBe('a,b');
+    expect(fileName).toBe('nexus-tickets-2027-01-04.csv');
+    expect(fetchStub.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: '{"ids":["1"]}' });
+  });
+
+  it('fails when the connection ends before the file does', async () => {
+    stubFetch(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('a,b'));
+              controller.error(new TypeError('network error'));
+            },
+          }),
+        ),
+    );
+
+    expect(await failureOf(apiDownload('/things/export'))).toBeInstanceOf(NetworkError);
   });
 });

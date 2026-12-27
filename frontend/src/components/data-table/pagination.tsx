@@ -2,9 +2,9 @@ import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useId } from 'react';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
-import { pageSizes } from '../list-search';
+import { pageSizes } from './page-sizes';
 
-interface PaginationProps {
+export interface PaginationProps {
   page: number;
   pageSize: number;
   totalCount: number;
@@ -12,6 +12,7 @@ interface PaginationProps {
   onPageSizeChange: (pageSize: number) => void;
 }
 
+/** Works with pages that the server cut. */
 export function Pagination({ page, pageSize, totalCount, onPageChange, onPageSizeChange }: PaginationProps) {
   const id = useId();
   const first = (page - 1) * pageSize + 1;
@@ -23,7 +24,7 @@ export function Pagination({ page, pageSize, totalCount, onPageChange, onPageSiz
       className="flex flex-wrap items-center justify-between gap-3 border-t px-3 py-2 text-sm text-muted-foreground"
     >
       <p role="status" className="tabular-nums">
-        {first}–{last} of {totalCount}
+        {first.toLocaleString('en-GB')}–{last.toLocaleString('en-GB')} of {totalCount.toLocaleString('en-GB')}
       </p>
       <div className="flex items-center gap-2">
         <label htmlFor={id} className="max-sm:sr-only">

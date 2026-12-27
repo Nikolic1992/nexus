@@ -34,7 +34,7 @@ public static class ServiceCollectionExtensions
 
         services.AddJwtAuthentication();
         services.AddAuthorization();
-        services.AddCredentialRateLimit(configuration);
+        services.AddRateLimits(configuration);
         services.AddTrustedProxies(configuration);
 
         services.AddExceptionHandler<GlobalExceptionHandler>();

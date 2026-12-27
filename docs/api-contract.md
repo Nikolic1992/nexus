@@ -21,7 +21,7 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 - Lists accept `page` (from 1), `pageSize` (up to 100), `search`, `sort=-createdAt,priority` and repeated filters such as `status=Open&status=New`. An unknown sort field, filter or query parameter returns 400.
 - Lists return `{ "items": [], "page": 1, "pageSize": 25, "totalCount": 0 }`.
 - An update includes the `version` it was based on. A mismatch returns 409.
-- Creating tickets and comments accepts `Idempotency-Key`. A repeat returns the original response. The same key with a different body returns 422.
+- Creating tickets and comments accepts `Idempotency-Key`, and a bulk change requires it. A repeat returns the original response. The same key with a different body returns 422.
 - A resource the caller may not see returns 404.
 
 | Status | Used for |
@@ -56,9 +56,10 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 | **3, live** | `GET /requesters?search=` | `tickets.update` |
 | **4, live** | `GET /dashboard/summary`, `/trends`, `/breakdowns`, `/workload`, `/activity` | `tickets.read`, scoped |
 | **4, live** | `GET /dashboard/performance` | `tickets.read` and `reports.read`, scoped |
-| 5 | `POST /tickets/bulk` | Per action |
-| 5 | `GET /tickets/export` (streamed CSV) | `tickets.read` |
-| 5 | `GET /queues`, `/saved-views` and writes | `tickets.read` |
+| **5, live** | `POST /tickets/bulk` | As for the same change to one ticket |
+| **5, live** | `GET`, `POST /tickets/export` (streamed CSV) | `tickets.read` |
+| **5, live** | `GET /queues` | `tickets.read`, scoped |
+| **5, live** | `GET`, `POST /saved-views`; `PUT`, `DELETE /saved-views/{id}` | `tickets.read`, own views |
 | 6 | `/sla/policies`, `/sla/business-hours`, `/workflow-rules` | `sla.manage` |
 | 8 | `/notifications`, `/notifications/preferences` | Signed in |
 | 8 | `/users`, `/admin/roles`, `/admin/audit-log`, `/admin/settings` | `users.manage`, `settings.manage` |
@@ -101,10 +102,10 @@ A permission alone is not enough to work on a ticket: the caller must also work 
 
 | Topic | Rule |
 | --- | --- |
-| List filters | `status`, `priority`, `departmentId`, `teamId`, `categoryId`, `tag` and `assignee` can be repeated. `requester`, `watching=true`, `overdue=true`, `dueSoon=true` (the next seven days) and the days below cannot. `assignee` accepts `me` and `none`, `requester` accepts `me` |
+| List filters | `status`, `priority`, `departmentId`, `teamId`, `categoryId`, `tag` and `assignee` can be repeated. `requester`, `watching=true`, `overdue=true`, `dueSoon=true` (the next seven days) and the days below cannot. `assignee` accepts `me` and `none`, `teamId` accepts `none`, `requester` accepts `me` |
 | Days | `createdFrom`, `createdTo`, `resolvedFrom` and `resolvedTo` take days such as `2027-01-31`, first and last included, in the organisation's time zone |
 | Sort fields | `number`, `subject`, `status`, `priority`, `department`, `requester`, `assignee`, `dueAt`, `createdAt`, `updatedAt` |
-| `search` | Every word must begin a word of the subject or description. A ticket number such as `NEX-000128` finds that ticket |
+| `search` | Every word must begin a word of the subject or description. A ticket number such as `NEX-000128` finds that ticket, and puts it first unless `sort` says otherwise |
 | Create | `requesterId`, `teamId`, `assigneeId`, `dueAt` and `tags` return 400 unless the caller works in the department. `departments[].worksHere` says where that is |
 | Assign | Also transfers between teams and departments. Send the complete placement: a missing team or assignee is cleared. A new department clears the category. The answer is 204 when the caller can no longer see the ticket |
 | Closed tickets | Read-only until reopened: 422 `ticket.closed` |
@@ -121,6 +122,50 @@ A permission alone is not enough to work on a ticket: the caller must also work 
 | `ticket.invalid_transition` | 422 | The lifecycle does not allow this status next |
 | `ticket.closed` | 422 | Reopen the ticket first |
 | `ticket.related_to_itself` | 422 | A ticket cannot be linked to itself |
+| `bulk.too_many_tickets` | 422 | More than 500 tickets match the filter. Nothing was changed |
+
+### Bulk changes
+
+`POST /tickets/bulk` takes either `tickets` or `filter`, and one of `status`, `priority` and `placement`:
+
+```json
+{ "tickets": [{ "id": "0197…", "version": 3 }], "priority": "High" }
+{ "filter": { "status": ["New"], "teamId": ["none"] }, "placement": { "departmentId": "0197…", "teamId": null, "assigneeId": null } }
+```
+
+- `filter` takes the filters of `GET /tickets` and stands for what matches when the request arrives. An empty filter is every ticket the caller can see.
+- Every ticket has its own permission check, version check, history and transaction. One that is refused does not stop the others, so the answer is 200:
+
+```json
+{
+  "total": 3, "changed": 1, "unchanged": 1,
+  "failures": [
+    { "id": "0197…", "number": "NEX-000128", "subject": "Laptop will not start", "code": "concurrency.conflict", "reason": "Someone else changed it in the meantime, so it was left as it is." }
+  ]
+}
+```
+
+- `code` is what the same change to that one ticket would have been refused with. `number` and `subject` are null for a ticket the caller cannot see.
+- A role that can never make the change gets 403 for the whole request.
+- Repeating a request with its `Idempotency-Key` finishes what the first one did not, on the same tickets, and changes nothing twice.
+
+### Export
+
+| Request | Holds |
+| --- | --- |
+| `GET /tickets/export` | Everything that matches the filters and `sort` of `GET /tickets`. `page` and `pageSize` are refused |
+| `POST /tickets/export` with `{ "ids": […], "sort": "…" }` | These 1 to 500 tickets. Any that the caller cannot see are left out |
+
+The answer is UTF-8 CSV with a byte order mark, as RFC 4180 describes it. Times are in the organisation's time zone, which the headings name. Cells that a spreadsheet would read as a formula start with `'`. The statuses `PendingCustomer` and `PendingInternal` appear as "Pending customer" and "Pending internal"; the interface words them as "Waiting for requester" and "Waiting internally".
+
+The file is written while it is read. If that fails, the connection breaks without completing the response, so a client must treat a transfer error as "no file". One person can run two exports at a time; a third gets 429.
+
+### Saved views and queues
+
+- A saved view is `{ "name", "filter", "sort" }`, with `filter` as in a bulk change. Names are unique for each person, who can keep 50. `PUT` replaces all three.
+- Filters are checked when saved and again when read. If they are no longer valid, `filter` is null: ignoring the invalid part would show more than the view was made for.
+- Another person's view returns 404.
+- `GET /queues` lists the teams of the departments the caller works in, and one entry with `team: null` where tickets have no team. It is empty for people who do not handle tickets.
 
 ### Dashboard
 

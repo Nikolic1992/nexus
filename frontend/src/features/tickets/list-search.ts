@@ -1,9 +1,15 @@
 import { parseISO } from 'date-fns';
-import { ticketPriorities, ticketStatuses } from './schemas/ticket.schemas';
+import { pageSizes } from '@/components/data-table/page-sizes';
+import {
+  criteriaSchema,
+  type SavedCriteria,
+  ticketPriorities,
+  type TicketQueue,
+  ticketStatuses,
+} from './schemas/ticket.schemas';
 
 export const DEFAULT_SORT = '-updatedAt';
 export const DEFAULT_PAGE_SIZE = 25;
-export const pageSizes = [10, 25, 50, 100] as const;
 
 const sortFields = [
   'number',
@@ -48,6 +54,8 @@ export type ListSearch = Readonly<Record<ListFilter, readonly string[]>> & {
   sort: string;
   page: number;
   pageSize: number;
+  /** The saved view that these filters came from. An empty string means none. */
+  saved: string;
 };
 
 const known: Partial<Record<ListFilter, readonly string[]>> = {
@@ -86,6 +94,7 @@ export function readListSearch(params: URLSearchParams): ListSearch {
     sort: sortFields.includes(sort.replace(/^-/, '')) ? sort : DEFAULT_SORT,
     page: positiveInteger(params.get('page')) ?? 1,
     pageSize: pageSizes.find((size) => String(size) === params.get('pageSize')) ?? DEFAULT_PAGE_SIZE,
+    saved: params.get('saved') ?? '',
   };
 }
 
@@ -93,6 +102,7 @@ export function readListSearch(params: URLSearchParams): ListSearch {
 export function writeListSearch(search: ListSearch): URLSearchParams {
   const params = new URLSearchParams();
 
+  if (search.saved) params.set('saved', search.saved);
   if (search.view !== 'all') params.set('view', search.view);
   if (search.search) params.set('search', search.search);
   for (const filter of listFilters) {
@@ -126,12 +136,22 @@ export function ticketListPath(changes: Partial<ListSearch>): string {
   return query ? `/tickets?${query}` : '/tickets';
 }
 
-/** The query that GET /tickets understands. A view is a preset of ordinary filters. */
-export function toApiQuery({ view, ...search }: ListSearch) {
+/** The tickets of a queue: those of one team, or those of a department that no team has yet. */
+export function queueSearch({ department, team }: Pick<TicketQueue, 'department' | 'team'>) {
+  return team ? { teamId: [team.id] } : { departmentId: [department.id], teamId: ['none'] };
+}
+
+/** The query that GET /tickets understands. */
+export function toApiQuery(search: ListSearch) {
+  return { page: search.page, pageSize: search.pageSize, sort: search.sort, ...toCriteria(search) };
+}
+
+/**
+ * Which tickets the list shows, whatever page and order. The export, bulk changes and saved views send
+ * the same, so they mean the same tickets. A view is a preset of ordinary filters.
+ */
+export function toCriteria({ view, ...search }: ListSearch) {
   return {
-    page: search.page,
-    pageSize: search.pageSize,
-    sort: search.sort,
     search: search.search.trim() || undefined,
     status: search.status,
     priority: search.priority,
@@ -152,6 +172,61 @@ export function toApiQuery({ view, ...search }: ListSearch) {
 }
 
 export type TicketListQuery = ReturnType<typeof toApiQuery>;
+export type TicketCriteria = ReturnType<typeof toCriteria>;
+
+/**
+ * The list that a saved view describes, or nothing when this page has no way to show one of its filters.
+ * Leaving that filter out would show other tickets than the name promises.
+ */
+export function fromSavedView(filter: SavedCriteria, sort: string | null): ListSearch | undefined {
+  const view = filter.watching
+    ? 'watching'
+    : filter.requester === 'me'
+      ? 'requested'
+      : isOnly(filter.assignee, 'me')
+        ? 'mine'
+        : isOnly(filter.assignee, 'none')
+          ? 'unassigned'
+          : 'all';
+  const search: ListSearch = {
+    ...readListSearch(new URLSearchParams()),
+    view,
+    search: filter.search ?? '',
+    status: filter.status,
+    priority: filter.priority,
+    departmentId: filter.departmentId,
+    teamId: filter.teamId,
+    categoryId: filter.categoryId,
+    tag: filter.tag,
+    assignee: view === 'mine' || view === 'unassigned' ? [] : filter.assignee,
+    overdue: filter.overdue,
+    dueSoon: filter.dueSoon,
+    createdFrom: filter.createdFrom ?? '',
+    createdTo: filter.createdTo ?? '',
+    resolvedFrom: filter.resolvedFrom ?? '',
+    resolvedTo: filter.resolvedTo ?? '',
+    sort: sort ?? DEFAULT_SORT,
+  };
+  const shown = criteriaSchema.parse(toCriteria(search));
+  const wanted = criteriaSchema.parse(filter);
+
+  return criteriaKey(shown) === criteriaKey(wanted) ? search : undefined;
+}
+
+/** Equal for filters that select the same tickets. */
+export function criteriaKey(criteria: TicketCriteria | SavedCriteria): string {
+  return JSON.stringify(
+    Object.entries(criteria)
+      .filter(([, value]) => value !== undefined && value !== null && value !== false && value !== '')
+      .map(([name, value]) => [name, Array.isArray(value) ? value.toSorted() : value] as const)
+      .filter(([, value]) => !Array.isArray(value) || value.length > 0)
+      .toSorted(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
+function isOnly(values: readonly string[], value: string) {
+  return values.length === 1 && values[0] === value;
+}
 
 /** A real day in the range that the API accepts. */
 export function isDay(text: string): boolean {

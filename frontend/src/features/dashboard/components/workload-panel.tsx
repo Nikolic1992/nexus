@@ -1,20 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { ListSearch } from '@/features/tickets/list-search';
+import { NumberLink } from '@/features/tickets/components/number-link';
+import { queueSearch } from '@/features/tickets/list-search';
+import { queueNumbers } from '@/features/tickets/queue-numbers';
 import { unfinishedStatuses } from '@/features/tickets/schemas/ticket.schemas';
 import { dashboardQueries } from '../queries/dashboard.options';
 import type { TeamWorkload } from '../schemas/dashboard.schemas';
-import { NumberLink } from './number-link';
 import { Panel, PanelBody, PanelEmpty } from './panel';
 
 const SHOWN = 10;
 
-const columns: { key: 'unassigned' | 'overdue' | 'urgent'; label: string; search: Partial<ListSearch> }[] = [
-  { key: 'unassigned', label: 'Unassigned', search: { status: unfinishedStatuses, assignee: ['none'] } },
-  { key: 'overdue', label: 'Overdue', search: { overdue: true } },
-  { key: 'urgent', label: 'Urgent', search: { status: unfinishedStatuses, priority: ['Critical', 'High'] } },
-];
+// The open ones have a column with a bar.
+const columns = queueNumbers.filter(({ key }) => key !== 'open');
 
 export function WorkloadPanel({ className }: { className?: string }) {
   const [showsAll, setShowsAll] = useState(false);
@@ -79,8 +77,7 @@ function WorkloadTable({ teams }: { teams: readonly TeamWorkload[] }) {
         <tbody className="divide-y tabular-nums">
           {teams.map((row) => {
             const name = row.team?.name ?? `${row.department.name}, no team`;
-            // No filter of the list finds tickets without a team.
-            const search = (more: Partial<ListSearch>) => row.team && { teamId: [row.team.id], ...more };
+            const queue = queueSearch(row);
 
             return (
               <tr key={row.team?.id ?? row.department.id}>
@@ -97,7 +94,7 @@ function WorkloadTable({ teams }: { teams: readonly TeamWorkload[] }) {
                       <NumberLink
                         value={row.open}
                         label={`open in ${name}`}
-                        search={search({ status: unfinishedStatuses }) ?? undefined}
+                        search={{ ...queue, status: unfinishedStatuses }}
                       />
                     </span>
                     <span aria-hidden className="flex-1 @max-xl:hidden">
@@ -113,7 +110,7 @@ function WorkloadTable({ teams }: { teams: readonly TeamWorkload[] }) {
                     <NumberLink
                       value={row[column.key]}
                       label={`${column.label.toLowerCase()} in ${name}`}
-                      search={search(column.search) ?? undefined}
+                      search={{ ...queue, ...column.search }}
                       className={column.key === 'overdue' ? 'font-medium text-tone-danger' : undefined}
                     />
                   </td>

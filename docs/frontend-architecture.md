@@ -169,52 +169,40 @@ export function CreateTicketForm({ onCreated }: { onCreated: (id: string) => voi
 
 ## Tables: TanStack Table 9, server-driven
 
+Every list uses `components/data-table`. A page brings the columns, the query and the actions:
+
 ```tsx
-const features = tableFeatures({ rowPaginationFeature, rowSortingFeature, rowSelectionFeature });
-const helper = createColumnHelper<typeof features, TicketListItem>();
-const columns = helper.columns([
-  helper.accessor('number', { header: 'Number' }),
-  helper.accessor('subject', { header: 'Subject', enableSorting: false }),
-]);
-const noRows: TicketListItem[] = [];
+const model = useDataTable({ id: 'tickets', columns: ticketColumns, rows, getRowId, sort, onSortChange, selection });
 
-export function TicketTable() {
-  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 25 });
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'number', desc: true }]);
-
-  const { data } = useQuery(
-    ticketQueries.list({
-      page: pagination.pageIndex + 1,
-      pageSize: pagination.pageSize,
-      sort: sorting.map(({ id, desc }) => `${desc ? '-' : ''}${id}`).join(','),
-    }),
-  );
-
-  const table = useTable({
-    features,
-    columns,
-    data: data?.items ?? noRows,
-    rowCount: data?.totalCount ?? 0,
-    getRowId: (ticket) => ticket.id,
-    manualPagination: true,
-    manualSorting: true,
-    state: { pagination, sorting },
-    onPaginationChange: setPagination,
-    onSortingChange: setSorting,
-  });
-
-  // Render table.getRowModel().rows with <table.FlexRender cell={cell} />
-}
+<ColumnMenu model={model} />
+<DataTable model={model} label="Tickets" query={query} loadingLabel="Loading tickets" empty={…} />
 ```
 
-- `manualPagination` and `manualSorting` tell the table that the server has already done the work. The browser only ever holds one page.
-- Page, sort and filter state lives in the URL, so views can be shared and the Back button works. The sample uses `useState` for brevity; the ticket list uses `useListSearch()`.
-- Columns appear according to the width of the list (container queries), because the sidebar changes it as much as the window does. The narrowest lists show one block per ticket.
-- Set `sortDescFirst: false`. Otherwise the table guesses the first direction from the first row.
-- Row identity is the ticket's `id`, so a selection survives sorting and paging.
+`pages/ticket-list-page.tsx` uses everything. `pages/queues-page.tsx` is the smallest example.
+
+| Part | Job |
+| --- | --- |
+| `useDataTable` | Joins sorting, selection and columns. The server filters, sorts and pages; the browser holds one page |
+| `DataTable` | Loading, error, empty and filled states |
+| `useRowSelection`, `SelectionBar` | What is selected, and the actions for it |
+| `useColumnLayout`, `ColumnMenu` | Which columns, in which order and width. Kept in this browser under `nexus.table.<id>` |
+
+- **State.** Page, sort and filters live in the URL, so views can be shared and the Back button works. The ticket list uses `useListSearch()`.
+- **Width.** `meta.from` is the width of the list, not of the window, from which a column has room. Columns without room are named in `crowdedOut`, and the first column shows what matters from them. Below 672 px only the first column is left. A column that someone switches on stays, and the table scrolls sideways instead.
+- **Selection** survives paging and sorting. It ends when the filters change, because it would then hold rows that nobody can see. "Select all matching" sends the filter, not thousands of identifiers.
+- **Keyboard.** A row is two stops, checkbox and link. Whatever dragging does, the column menu does too.
 - Search input is debounced by 300 ms before it reaches the key. The replaced request is cancelled through its `AbortSignal`.
-- "Select all matching" sends the filter to the server, not thousands of identifiers.
-- Phase 5 extracts the shared `DataTable` once two real tables exist to design it from.
+- Set `sortDescFirst` on dates and priorities. The other columns begin in ascending order.
+
+### Bulk changes, exports and saved views
+
+- `BulkDialog` counts what matches again before it asks, and lists every refused ticket with its reason afterwards. It keeps the tickets and versions from the moment it opened.
+- `apiDownload()` returns a file only when all of it has arrived. A broken download throws `NetworkError` and saves nothing. The proxy in front of the API must pass on a broken connection; `vite.config.ts` does this for development.
+- `?saved=<id>` only names the open view. The filters stand beside it in the address, so a link also works for people who do not have the view.
+
+### Global search
+
+`GlobalSearch` in the top bar opens with a click or Ctrl/⌘ K. It asks the ticket list for eight results, so the same visibility applies. Results of an earlier text are faded and cannot be opened: Enter then searches the list for what is in the field.
 
 ## Dashboard and charts
 

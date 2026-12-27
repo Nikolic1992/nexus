@@ -6,7 +6,7 @@ import { TagsField } from './tags-field';
 import { PasswordField, SelectField, TextAreaField, TextField } from './text-field';
 
 /** TanStack Form with the shared fields registered. Every form in NEXUS starts here. */
-export const { useAppForm } = createFormHook({
+export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: { TextField, TextAreaField, SelectField, TagsField, PasswordField },

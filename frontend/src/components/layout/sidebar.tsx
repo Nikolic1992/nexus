@@ -1,15 +1,19 @@
 import { cn } from 'cn';
-import { NavLink } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { LogoMark } from './logo';
-import { navigation, type NavigationItem } from './navigation';
+import { currentItem, navigationFor, type NavigationItem } from './navigation';
 
 interface SidebarContentProps {
+  permissions: readonly string[];
   collapsed?: boolean;
   onNavigate?: () => void;
 }
 
-export function SidebarContent({ collapsed = false, onNavigate }: SidebarContentProps) {
+export function SidebarContent({ permissions, collapsed = false, onNavigate }: SidebarContentProps) {
+  const navigation = navigationFor(permissions);
+  const current = currentItem(navigation, useLocation());
+
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-12 shrink-0 items-center gap-2.5 px-3.5">
@@ -33,7 +37,12 @@ export function SidebarContent({ collapsed = false, onNavigate }: SidebarContent
             <ul className="space-y-0.5">
               {section.items.map((item) => (
                 <li key={item.to}>
-                  <SidebarLink item={item} collapsed={collapsed} onNavigate={onNavigate} />
+                  <SidebarLink
+                    item={item}
+                    isCurrent={item === current}
+                    collapsed={collapsed}
+                    onNavigate={onNavigate}
+                  />
                 </li>
               ))}
             </ul>
@@ -44,16 +53,22 @@ export function SidebarContent({ collapsed = false, onNavigate }: SidebarContent
   );
 }
 
-function SidebarLink({ item, collapsed, onNavigate }: SidebarContentProps & { item: NavigationItem }) {
+interface SidebarLinkProps extends Pick<SidebarContentProps, 'collapsed' | 'onNavigate'> {
+  item: NavigationItem;
+  isCurrent: boolean;
+}
+
+function SidebarLink({ item, isCurrent, collapsed, onNavigate }: SidebarLinkProps) {
   const link = (
-    <NavLink
+    <Link
       to={item.to}
+      aria-current={isCurrent ? 'page' : undefined}
       onClick={onNavigate}
       className="flex h-8 items-center gap-2.5 rounded-md px-2 text-sm font-medium outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:[&_svg]:text-primary"
     >
       <item.icon aria-hidden className="size-4 shrink-0" />
       <span className={cn('truncate', collapsed && 'sr-only')}>{item.label}</span>
-    </NavLink>
+    </Link>
   );
 
   if (!collapsed) return link;

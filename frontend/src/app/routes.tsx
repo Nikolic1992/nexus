@@ -1,8 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { RouteObject } from 'react-router';
-import { AppShell } from '@/components/layout/app-shell';
 import type { RouteHandle } from '@/components/layout/breadcrumbs';
-import { AccountMenu } from '@/features/auth/components/account-menu';
 import { AuthLayout } from '@/features/auth/components/auth-layout';
 import { SignedInArea } from '@/features/auth/components/signed-in-area';
 import { requireGuest, requireUser } from '@/features/auth/route-guards';
@@ -13,6 +11,7 @@ import { TicketCrumb } from '@/features/tickets/components/ticket-crumb';
 import { readListSearch, toApiQuery } from '@/features/tickets/list-search';
 import { ticketQueries } from '@/features/tickets/queries/ticket.options';
 import { RouteError } from './route-error';
+import { SignedInShell } from './signed-in-shell';
 import { StartupScreen } from './startup-screen';
 
 /**
@@ -54,7 +53,7 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
           middleware: [requireUser(queryClient)],
           element: (
             <SignedInArea>
-              <AppShell accountMenu={<AccountMenu />} />
+              <SignedInShell />
             </SignedInArea>
           ),
           children: [
@@ -91,6 +90,14 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
               lazy: async () => {
                 const { TicketListPage } = await import('@/features/tickets/pages/ticket-list-page');
                 return { Component: TicketListPage };
+              },
+            },
+            {
+              path: 'queues',
+              loader: () => preload(queryClient.query(ticketQueries.queues())),
+              lazy: async () => {
+                const { QueuesPage } = await import('@/features/tickets/pages/queues-page');
+                return { Component: QueuesPage };
               },
             },
             {
