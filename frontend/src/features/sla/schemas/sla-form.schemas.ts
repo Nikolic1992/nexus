@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { slaKinds, ticketPriorities } from '@/features/tickets/schemas/ticket.schemas';
 import { formatWorkingTime } from '@/lib/format';
 import type { BusinessHoursBody, PolicyBody, RuleBody } from '../api/sla.api';

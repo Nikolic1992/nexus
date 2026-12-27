@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Nexus.Application.Common;
+using Nexus.Application.Features.Dashboard;
 using Nexus.Application.Features.Tickets;
 using Nexus.Application.Identity;
 using Nexus.Domain.Entities;
@@ -75,6 +76,37 @@ public sealed class TicketHistoryTests(NexusApiFactory factory)
         Assert.Equal([new TicketChange("relatedTicket", null, other.Number)], ChangesOf(TicketAction.RelatedTicketAdded));
 
         IReadOnlyList<TicketChange> ChangesOf(TicketAction action) => history.Single(h => h.Action == action).Changes;
+    }
+
+    [Fact]
+    public async Task A_link_does_not_give_away_the_number_of_a_ticket_that_is_hidden()
+    {
+        using var world = await TicketWorld.CreateAsync(factory);
+        var admin = await world.AddAsync(Roles.Admin);
+        var agent = await world.AddAsync(Roles.Agent, world.Desk);
+        var ticket = await admin.OpenAsync(world.It);
+        var secret = await admin.OpenAsync(world.Hr);
+        var open = await admin.OpenAsync(world.It);
+        foreach (var number in new[] { secret.Number, open.Number })
+        {
+            await admin.Browser.SendAsync<TicketDetail>(HttpMethod.Post, $"/api/v1/tickets/{ticket.Id}/related", new { number });
+        }
+
+        Assert.Equal([open.Number, secret.Number], await NumbersAsync(admin));
+        Assert.Equal([open.Number], await NumbersAsync(agent));
+
+        async Task<List<string?>> NumbersAsync(Person person)
+        {
+            var history = await person.Browser.GetAsync<PagedResult<TicketHistoryItem>>($"/api/v1/tickets/{ticket.Id}/history");
+            var activity = await person.Browser.GetAsync<List<DashboardActivityItem>>("/api/v1/dashboard/activity");
+            var links = history.Items.Where(h => h.Action == TicketAction.RelatedTicketAdded).ToList();
+            var onDashboard = activity.Where(a => a.Ticket.Id == ticket.Id && a.Action == TicketAction.RelatedTicketAdded).ToList();
+
+            // That something was linked stays visible. Only the number is left out.
+            Assert.Equal((2, 2), (links.Count, onDashboard.Count));
+            Assert.Equal(links.SelectMany(l => l.Changes), onDashboard.SelectMany(l => l.Changes));
+            return [.. links.SelectMany(l => l.Changes).Select(c => c.To)];
+        }
     }
 
     [Fact]

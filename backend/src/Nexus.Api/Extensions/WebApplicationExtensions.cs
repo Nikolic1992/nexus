@@ -18,6 +18,7 @@ public static class WebApplicationExtensions
 
         // Before logging, so every later entry and error response carries the identifier.
         app.UseMiddleware<CorrelationIdMiddleware>();
+        app.UseMiddleware<SecurityHeadersMiddleware>();
 
         app.UseSerilogRequestLogging(options =>
         {

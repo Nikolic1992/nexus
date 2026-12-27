@@ -201,6 +201,11 @@ describe('Writing an article', () => {
     });
 
     await press('Delete…');
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    // Not at the top of the page, where the keyboard would have to start again.
+    expect(screen.getByRole('button', { name: 'Delete…' })).toHaveFocus();
+
+    await press('Delete…');
     const question = within(await screen.findByRole('alertdialog'));
     expect(api.to(`DELETE ${path}`)).toHaveLength(0);
     await userEvent.click(question.getByRole('button', { name: 'Delete article' }));

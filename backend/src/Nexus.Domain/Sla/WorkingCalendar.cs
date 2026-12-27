@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Nexus.Domain.Common;
 
 namespace Nexus.Domain.Sla;
@@ -6,7 +7,11 @@ namespace Nexus.Domain.Sla;
 /// Hours of work on one day of the week, in local time. When they end at or before the time they start, they
 /// end on the next day: 22:00 to 06:00 is a night shift, and 00:00 to 00:00 a whole day.
 /// </summary>
-public sealed record WorkingPeriod(DayOfWeek Day, TimeOnly OpensAt, TimeOnly ClosesAt);
+/// <remarks>Without the attributes, a period that somebody forgot to fill in would mean all of Sunday.</remarks>
+public sealed record WorkingPeriod(
+    [property: JsonRequired] DayOfWeek Day,
+    [property: JsonRequired] TimeOnly OpensAt,
+    [property: JsonRequired] TimeOnly ClosesAt);
 
 /// <summary>
 /// Measures time that passes only during working hours. Knows no clock: the same arguments always give the

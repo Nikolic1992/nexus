@@ -32,6 +32,9 @@ builder.Services.AddSerilog((services, configuration) =>
     }
 });
 
+// The name of the server helps nobody but those who look for its weaknesses.
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApi(builder.Configuration);

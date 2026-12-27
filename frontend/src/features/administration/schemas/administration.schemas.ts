@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 const count = z.number();
 const referenceSchema = z.object({ id: z.string(), name: z.string() });

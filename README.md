@@ -2,22 +2,41 @@
 
 **One workspace. Every request. Complete visibility.**
 
-NEXUS is an enterprise service management and ticketing platform for IT, HR, Finance, Operations and Customer Support teams.
+NEXUS is a service desk for the whole company. People ask IT, HR, Finance, Operations or Customer Support for something, and each department works through its requests in one place, with deadlines, reports and a record of who did what.
 
-> **Status: Phase 8b complete, Phase 9 remains.** Accounts, roles and the ticket workspace work end to end: create, search, assign, discuss, resolve and reopen. The Overview page shows figures, trends and workload for a chosen period, and every figure opens the tickets behind it. Lists can be arranged, saved as views, changed in bulk and exported as CSV, and every page has a search across all tickets. Response and resolution targets run in business hours, with countdowns, escalation and workflow rules that administrators manage. People are notified about what concerns them. Administrators manage users, roles, departments, teams and categories, and managers have reports. A knowledge base holds help articles, and suggests them to people who are writing a ticket. An audit log records who did what, and events are delivered reliably in the background. There is no email delivery. See the [roadmap](docs/roadmap.md).
+![The overview of an administrator: figures of the last 30 days, and tickets created and resolved per day](docs/images/overview.png)
 
-## Stack
-
-| Layer | Technology |
+| A ticket, with replies, internal notes and countdowns | The same application on a phone, in the dark theme |
 | --- | --- |
-| Web | React 19, TypeScript (strict), Vite, Tailwind CSS 4, shadcn/ui, TanStack Query, Table and Form, Zod |
-| API | .NET 10, ASP.NET Core controllers, EF Core 10, Serilog, OpenAPI |
-| Data | PostgreSQL 17 (Supabase when hosted), Redis |
-| Tests | xUnit v3 against real PostgreSQL and Redis; Vitest and React Testing Library |
+| <img src="docs/images/ticket.png" width="640" alt="A ticket with its conversation on the left and its details on the right"> | <img src="docs/images/phone.png" width="190" alt="A list of tickets on a narrow screen"> |
+
+The pictures show the demonstration data that you get by following the steps below.
+
+## What it does
+
+- **Tickets** from the request to the solution: replies, internal notes, files, assignment, related tickets, and a complete history. If two people change one ticket, nobody's work is overwritten silently.
+- **Lists** that sort, filter and search on the server, with columns to arrange, views to save, changes to many tickets at once, and CSV export.
+- **Deadlines** for the first response and the resolution, counted in business hours and around holidays, with escalation and rules such as "critical IT tickets go to the escalation team".
+- **Overview and reports**, where every number opens the tickets behind it.
+- **Knowledge base**, which suggests articles to people while they write a ticket.
+- **Notifications**, and an **audit log** whose entries the application cannot change.
+- **Five roles**, from requesters who see only their own tickets to administrators. What somebody cannot see looks as if it did not exist.
+- Light and dark theme, from phone to desktop, with keyboard navigation.
+
+### What it does not do
+
+- **There is no email.** Notifications appear in the application only. A forgotten password cannot be reset, not even by an administrator, and email addresses are not verified.
+- **Administrators cannot create accounts.** People register themselves as requesters, and an administrator then gives them another role.
+- **Files are not scanned for viruses.** Only common document and picture formats are accepted.
+- One installation serves one organisation, in English.
+
+The [roadmap](docs/roadmap.md) lists all known limits, with the reason for each.
 
 ## Run it locally
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and Node.js 22.22 or later. Docker is optional on Windows.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Node.js](https://nodejs.org) 22.22.2 or later. For PostgreSQL and Redis you need Docker, except on Windows, where a script can run both without it. The first time, the steps download several hundred megabytes.
+
+These are the steps for Windows. Run them in the folder of the repository. For macOS and Linux, [see below](#macos-and-linux).
 
 ```powershell
 # 1. Create .env with generated secrets, store them in .NET user secrets, install packages
@@ -35,6 +54,8 @@ dotnet run --project backend/src/Nexus.Api
 npm run dev --prefix frontend
 ```
 
+Then open http://localhost:5174 and sign in as `admin@nexus.example`. The password is the value of `DEMO_PASSWORD` in the file `.env`, which step 1 created.
+
 | Address | What it is |
 | --- | --- |
 | http://localhost:5174 | Web app |
@@ -42,9 +63,11 @@ npm run dev --prefix frontend
 | http://localhost:5080/health/ready | Readiness probe: 503 when the database is unreachable |
 | http://localhost:5080/health/live | Liveness probe: the process is running |
 
-### Sign in
+`infra.ps1` downloads the official portable PostgreSQL (about 330 MB, once) and runs [Microsoft Garnet](https://microsoft.github.io/garnet/) as the Redis-compatible cache. Both live in `%LOCALAPPDATA%\nexus-dev` and listen on loopback only. Stop them with `scripts/infra.ps1 stop`.
 
-`--seed` creates one demonstration account per role. They share the password stored as `DEMO_PASSWORD` in your `.env`, which is generated on your machine and never committed.
+### The demonstration accounts
+
+`--seed` creates one account per role. They share one password, `DEMO_PASSWORD` in your `.env`. It is generated on your machine and never committed.
 
 | Email | Role |
 | --- | --- |
@@ -54,7 +77,7 @@ npm run dev --prefix frontend
 | `agent@nexus.example` | Agent |
 | `requester@nexus.example` | Requester |
 
-The agent and the manager work in IT Support; the administrators see every department. `--seed` also adds a few colleagues in other departments about 30 example tickets and nine help articles, once. Office hours, two SLA policies and one workflow rule are added while there are none: critical IT tickets go to the IT Escalation team. It never adds demonstration data without a demo password.
+The agent and the manager work in IT Support; the administrators see every department. `--seed` also adds a few colleagues, about 30 example tickets and nine help articles, once. Office hours, two SLA policies and one workflow rule are added while there are none: critical IT tickets go to the IT Escalation team. It never adds demonstration data without a demo password.
 
 You can also register, which creates a Requester. An administrator can then give the account another role under **Administration → Users**. Safari refuses the sign-in cookie on `http://localhost`; use Chrome, Edge or Firefox for local development.
 
@@ -62,29 +85,36 @@ You can also register, which creates a Requester. An administrator can then give
 
 Stop the API and the web app, then repeat steps 1, 3 and 4. Setup keeps existing values in `.env` and adds new ones.
 
-`infra.ps1` downloads the official portable PostgreSQL (about 330 MB, once) and runs [Microsoft Garnet](https://microsoft.github.io/garnet/) as the Redis-compatible cache. Both live in `%LOCALAPPDATA%\nexus-dev` and listen on loopback only. Stop them with `scripts/infra.ps1 stop`.
+### If a port is taken
 
-<details>
-<summary>Setting up on macOS or Linux</summary>
+| Port | How to use another one |
+| --- | --- |
+| 5432 or 6379, database and cache | Change `POSTGRES_PORT` or `REDIS_PORT` in `.env`, then repeat steps 1 and 2 |
+| 5080, API | `dotnet run --project backend/src/Nexus.Api -- --urls http://localhost:5090`, and set the environment variable `NEXUS_API_URL` to that address before you start the web app |
+| 5174, web app | `npm run dev --prefix frontend -- --port 5184` |
 
-Copy `.env.example` to `.env`, replace the password placeholder, run `docker compose up -d`, then:
+### macOS and Linux
+
+Copy `.env.example` to `.env`, replace the three placeholders, and run `docker compose up -d`. Then:
 
 ```bash
 cd backend/src/Nexus.Api
 dotnet user-secrets set "ConnectionStrings:Database" "Host=127.0.0.1;Port=5432;Database=nexus;Username=nexus;Password=<from .env>"
 dotnet user-secrets set "ConnectionStrings:Redis" "127.0.0.1:6379"
 dotnet user-secrets set "Auth:SigningKey" "$(openssl rand -base64 32)"
-dotnet user-secrets set "Seed:DemoPassword" "<at least 12 characters>"
-cd ../../.. && dotnet tool restore && npm ci --prefix frontend
+dotnet user-secrets set "Seed:DemoPassword" "<DEMO_PASSWORD from .env, at least 12 characters>"
+cd ../../..
+dotnet tool restore
+npm ci --prefix frontend
 ```
 
-</details>
+Go on with steps 3 and 4 above.
 
 ## Everyday commands
 
 | Task | Command |
 | --- | --- |
-| Backend build | `dotnet build backend/Nexus.sln` |
+| Backend build | `dotnet build backend/Nexus.sln` (stop the API first, because Windows locks the files of a running program) |
 | Backend tests | `dotnet test --solution backend/Nexus.sln` (infrastructure must be running) |
 | Backend formatting | `dotnet format backend/Nexus.sln` |
 | Frontend checks | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` (in `frontend/`) |
@@ -119,9 +149,19 @@ The API refuses to start without these settings. Development reads them from .NE
 
 Without `FileStorage:RootPath`, Development stores attachments in `%LOCALAPPDATA%\nexus-dev\attachments`. When hosting, the folder must survive restarts and be backed up ([ADR 0008](docs/adr/0008-attachment-storage.md)).
 
-When hosting, serve the site over HTTPS with the web app and `/api` on one host name, and have the proxy pass on the original `Host` header.
-
 Set `NEXUS_API_URL` to point the Vite proxy at an API other than `http://localhost:5080`.
+
+## Hosting
+
+```powershell
+dotnet publish backend/src/Nexus.Api -c Release -o publish/api
+npm run build --prefix frontend                                    # writes frontend/dist
+```
+
+1. Set the variables above for the API. Run `dotnet Nexus.Api.dll --migrate --seed` in its folder once, and `--migrate` again with every new version. Then run `dotnet Nexus.Api.dll`.
+2. Serve `frontend/dist` and `/api` over HTTPS **on one host name**. Sign-in depends on it. [`deploy/nginx.conf`](deploy/nginx.conf) is a commented example with the security headers that the web server has to send. It has not been run on a real server yet, so test it before you rely on it.
+3. Have the proxy pass on the original `Host` header, and name the proxy in `ReverseProxy__TrustedAddresses__0`.
+4. Back up the database and the folder for attachments together.
 
 ### Using Supabase
 
@@ -131,6 +171,17 @@ Set `NEXUS_API_URL` to point the Vite proxy at an API other than `http://localho
 4. Leave the `nexus` schema out of **Exposed schemas** in the Data API settings. [ADR 0002](docs/adr/0002-supabase-as-postgresql.md) explains why.
 
 NEXUS does not use Supabase Auth or the Supabase client libraries.
+
+## Stack
+
+| Layer | Technology |
+| --- | --- |
+| Web | React 19, TypeScript (strict), Vite, Tailwind CSS 4, shadcn/ui, TanStack Query, Table and Form, Zod |
+| API | .NET 10, ASP.NET Core controllers, EF Core 10, Serilog, OpenAPI |
+| Data | PostgreSQL 17 (Supabase when hosted), Redis |
+| Tests | xUnit v3 against real PostgreSQL and Redis; Vitest and React Testing Library |
+
+[GitHub Actions](.github/workflows/ci.yml) builds, checks and tests every push to `main` and every pull request.
 
 ## Repository layout
 
@@ -144,6 +195,7 @@ frontend/src/features/<name>       api, queries, mutations, schemas, components 
 frontend/src/components            Shared UI and layout.
 docs                               Architecture, decisions and roadmap.
 scripts                            Local setup, and measuring with many tickets.
+deploy                             An example of a web server configuration.
 ```
 
 ## Documentation

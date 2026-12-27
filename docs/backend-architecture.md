@@ -25,7 +25,7 @@ Application references EF Core on purpose, and there are no repositories and no 
 
 ## Life of a request
 
-1. `CorrelationIdMiddleware` assigns an identifier that reaches the logs, the `X-Correlation-ID` header and error bodies.
+1. `CorrelationIdMiddleware` assigns an identifier that reaches the logs, the `X-Correlation-ID` header and error bodies. `SecurityHeadersMiddleware` adds the [headers](api-contract.md#conventions) that every answer carries, also after a failure.
 2. Serilog writes one structured entry per request.
 3. Authentication checks the token and loads the user's current roles and permissions. Then the endpoint's permission policy runs.
 4. `ValidationFilter` runs the FluentValidation validator of the request.

@@ -1,7 +1,7 @@
 import { cn } from 'cn';
 import { CalendarIcon } from 'lucide-react';
 import { useState } from 'react';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { useAppForm } from '@/components/form/app-form';
 import { Form } from '@/components/form/form';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';

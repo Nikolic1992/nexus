@@ -15,9 +15,18 @@ export function Breadcrumbs({ permissions }: { permissions: readonly string[] })
   const handle = useMatches().at(-1)?.handle;
   const section = navigation.find(({ items }) => items.some((other) => other === item));
 
-  if (!section || !item) return null;
-
   const crumb = hasCrumb(handle) ? handle.crumb : undefined;
+
+  // Pages that the navigation does not lead to, such as the account, stand by themselves.
+  if (!section || !item) {
+    return crumb === undefined ? null : (
+      <nav aria-label="Breadcrumb" className="min-w-0">
+        <ol className="text-sm">
+          <Current>{crumb}</Current>
+        </ol>
+      </nav>
+    );
+  }
 
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">

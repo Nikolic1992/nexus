@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { PriorityMark, TicketStatusBadge } from '@/features/tickets/components/ticket-badges';
 import { statusLabels } from '@/features/tickets/labels';
 import { ticketPriorities, ticketStatuses } from '@/features/tickets/schemas/ticket.schemas';
-import type { z } from 'zod';
+import type { z } from '@/lib/zod';
 import type { Period } from '../period';
 import { dashboardQueries } from '../queries/dashboard.options';
 import type { breakdownsSchema } from '../schemas/dashboard.schemas';

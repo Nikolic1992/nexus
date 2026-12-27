@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 const stateSchema = z.object({ notice: z.string() });
 

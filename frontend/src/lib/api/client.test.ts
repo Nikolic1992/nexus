@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { stubFetch } from '@/test/render-app';
 import { apiDownload, apiRequest, ApiError, ContractError, NetworkError } from '.';
 

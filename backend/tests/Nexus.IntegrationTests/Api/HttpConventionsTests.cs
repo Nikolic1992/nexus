@@ -49,6 +49,42 @@ public sealed class HttpConventionsTests(NexusApiFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("/health/live")]
+    [InlineData("/api/v1/system/status")]
+    [InlineData("/api/v1/tickets")]
+    [InlineData("/api/v1/nothing-here")]
+    public async Task Every_answer_carries_the_security_headers(string path)
+    {
+        using var response = await SendAsync(path, "client-request-45");
+
+        AssertSecurityHeaders(response);
+    }
+
+    /// <summary>The answer to a failure starts by clearing the headers, so there they are the first to go missing.</summary>
+    [Fact]
+    public async Task An_unexpected_failure_keeps_the_headers_and_says_nothing_about_its_cause()
+    {
+        using var browser = new BrowserClient(factory);
+        await browser.RegisterAsync();
+
+        using var response = await browser.SendAsync(HttpMethod.Get, "/test/probe/failure");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        AssertSecurityHeaders(response);
+        Assert.DoesNotContain("Only the log", await response.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
+    }
+
+    private static void AssertSecurityHeaders(HttpResponseMessage response)
+    {
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Equal(
+            "default-src 'none'; frame-ancestors 'none'",
+            Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.True(response.Headers.CacheControl?.NoStore);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(string path, string correlationId)
     {
         using var client = factory.CreateClient();

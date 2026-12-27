@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { personSchema, requesterSchema } from '@/features/directory/schemas/directory.schemas';
 
 export const ticketStatuses = [

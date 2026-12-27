@@ -169,9 +169,29 @@ export function CreateTicketForm({ onCreated }: { onCreated: (id: string) => voi
 }
 ```
 
-`useAppForm` in `components/form` comes from TanStack's own `createFormHook`. It registers shared fields (`TextField`, `TextAreaField`, `SelectField`, `TagsField`, `PasswordField`, `SubmitButton`) without hiding the library's API. `serverErrors(error)` produces the argument for `setErrorMap` shown above. `Form` prevents the page reload and moves focus to the first invalid field. Each field links its message through `aria-describedby`, and the submit button is disabled while a submission is running. It takes the focus only once the click is complete: leaving a field removes its message, which would move the button away from under the pointer. The sign-in, registration and account pages are working examples.
+`useAppForm` in `components/form` comes from TanStack's own `createFormHook`. It registers shared fields (`TextField`, `TextAreaField`, `SelectField`, `TagsField`, `PasswordField`, `SubmitButton`, `LeaveGuard`) without hiding the library's API. `serverErrors(error)` produces the argument for `setErrorMap` shown above. `Form` prevents the page reload and moves focus to the first invalid field. Each field links its message through `aria-describedby`, and the submit button is disabled while a submission is running. It takes the focus only once the click is complete: leaving a field removes its message, which would move the button away from under the pointer. The sign-in, registration and account pages are working examples.
 
 A message about a group of fields, such as "Enter at least one target", belongs to the group and not to an input. TanStack Form keeps it, and refuses to submit, until the group itself changes. Submit such forms with `submitAfresh(form)`, which drops old messages first.
+
+A form that is part of a page, and not of a dialog, contains `<form.LeaveGuard what="Your reply" />`. It asks before a link, the back button or closing the tab loses what was written. Whoever calls `navigate` after saving does so inside `onSubmit`, where it stays silent, or resets the form first.
+
+## Going from page to page
+
+A browser does three things when it loads a page that an application has to do by itself. `AppShell` does them for every page:
+
+- `usePageChange` starts a new page at its top, and returns to the old position on the way back. The keyboard goes on from the new page when the link that led there is gone. A filter or a tab leaves the page where it is.
+- `PageAnnouncer` reads out the title of each new page to screen readers. Every page therefore needs a `<title>` of its own.
+- A page that fails, or does not exist, is replaced inside the application (`PageError`, `NotFoundPage`), so that the navigation stays.
+
+## Content security policy
+
+`content-security-policy.ts` writes the policy into the built `index.html`. The policy allows scripts, pictures, fonts and requests of our own origin only. Development runs without it, so check anything new against a production build: `npm run build`, then `npm run preview`.
+
+- No inline scripts, no `eval`, no `data:` pictures, and nothing from another server.
+- Import `z` from `@/lib/zod`, not from `zod`. Zod would otherwise try whether it may compile code, and the browser would report each attempt. The linter checks this.
+- Style elements are allowed, because dialogs and menus write one to hold the page behind them still.
+
+The headers that a page cannot set for itself are in [`deploy/nginx.conf`](../deploy/nginx.conf).
 
 ## Tables: TanStack Table 9, server-driven
 

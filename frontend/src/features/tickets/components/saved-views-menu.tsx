@@ -67,7 +67,10 @@ export function SavedViewsMenu({ search, onChange }: SavedViewsMenuProps) {
             <ChevronDownIcon aria-hidden className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="max-h-96 w-64">
+        <DropdownMenuContent
+          align="end"
+          className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-64"
+        >
           {views.map(({ view, search: saved }) => (
             <DropdownMenuItem
               key={view.id}

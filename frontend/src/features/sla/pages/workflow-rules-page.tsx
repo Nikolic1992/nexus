@@ -12,6 +12,7 @@ import { actionsOf, conditionsOf, outcomeLabels } from '../labels';
 import { slaQueries } from '../queries/sla.options';
 import type { WorkflowRule } from '../schemas/sla.schemas';
 import { useManagedList } from '@/components/managed/use-managed-list';
+import { formatRelative } from '@/lib/format';
 
 const helper = dataTableColumns<WorkflowRule>();
 
@@ -105,7 +106,7 @@ function RunsButton({ rule, open }: { rule: WorkflowRule; open: Open }) {
 
   return (
     <CellButton
-      label={`Runs of ${rule.name}`}
+      label={`${label}, ${formatRelative(rule.lastRun.occurredAt)}, runs of ${rule.name}`}
       onClick={() => {
         open('runs', rule);
       }}

@@ -91,10 +91,15 @@ export function ReportsPage() {
         </div>
       ) : (
         <div className="@container space-y-8">
-          <div className="grid gap-4 @4xl:grid-cols-2">
-            <BacklogPanel period={period} />
-            <SlaPanel period={period} />
-          </div>
+          <section aria-labelledby="trends-heading">
+            <h2 id="trends-heading" className="sr-only">
+              Trends
+            </h2>
+            <div className="grid gap-4 @4xl:grid-cols-2">
+              <BacklogPanel period={period} />
+              <SlaPanel period={period} />
+            </div>
+          </section>
           <section aria-labelledby="comparison-heading">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 id="comparison-heading" className="text-lg font-semibold">

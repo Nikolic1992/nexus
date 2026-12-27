@@ -227,6 +227,7 @@ export function NewTicketPage() {
           <div className="flex gap-2">
             <form.AppForm>
               <form.SubmitButton label="Create ticket" pendingLabel="Creating…" />
+              <form.LeaveGuard what="What you have written" hasMore={files.length > 0} />
             </form.AppForm>
             <Button asChild variant="ghost">
               <Link to="/tickets">Cancel</Link>

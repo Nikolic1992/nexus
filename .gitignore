@@ -16,6 +16,7 @@ TestResults/
 # Node
 node_modules/
 dist/
+publish/
 coverage/
 *.tsbuildinfo
 

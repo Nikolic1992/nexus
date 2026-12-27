@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 /** Matches PasswordPolicy on the server, which has the final word. */
 export const PASSWORD_MIN_LENGTH = 12;

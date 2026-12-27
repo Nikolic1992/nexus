@@ -62,6 +62,8 @@ public sealed class DashboardActivityHandler(IApplicationDbContext db, TicketVie
             .Take(MaxItems)
             .ToListAsync(cancellationToken);
 
+        var hidden = await db.FindHiddenLinksAsync(viewer, entries.SelectMany(e => e.Changes), cancellationToken);
+
         return [.. entries.Select(e => new DashboardActivityItem(
             e.Id,
             new ActivityTicket(e.TicketId, TicketNumber.Format(e.Number), e.Subject),
@@ -69,7 +71,7 @@ public sealed class DashboardActivityHandler(IApplicationDbContext db, TicketVie
             e.Action,
             e.IsInternal,
             // The earlier description can fill pages, and the ticket's own history shows it.
-            [.. e.Changes.Where(c => c.Field != "description")],
+            [.. e.Changes.Where(c => c.Field != "description" && !hidden.Contains(c))],
             e.OccurredAt))];
     }
 }

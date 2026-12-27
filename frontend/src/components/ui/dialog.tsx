@@ -2,6 +2,7 @@ import * as React from 'react';
 import { cn } from 'cn';
 import { XIcon } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
+import { useFocusReturn } from './use-focus-return';
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -15,8 +16,7 @@ function DialogContent({
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content>) {
-  // Radix returns the focus to a trigger inside the dialog's root. Here the button is always elsewhere.
-  const opener = React.useRef<Element>(null);
+  const { remember, restore } = useFocusReturn();
 
   return (
     <DialogPrimitive.Portal>
@@ -28,14 +28,12 @@ function DialogContent({
           className,
         )}
         onOpenAutoFocus={(event) => {
-          opener.current = document.activeElement;
+          remember();
           onOpenAutoFocus?.(event);
         }}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event);
-          if (event.defaultPrevented) return;
-          event.preventDefault();
-          if (opener.current instanceof HTMLElement) opener.current.focus();
+          restore(event);
         }}
         {...props}
       >

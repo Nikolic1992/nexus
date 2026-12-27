@@ -4,7 +4,7 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 
 ## Conventions
 
-- JSON with camelCase names. Enums are strings, dates are ISO 8601 in UTC, and numbers are never quoted.
+- JSON with camelCase names. Enums are strings, and a number in their place is refused. Dates are ISO 8601 in UTC, and numbers are never quoted.
 - Errors are RFC 9457 problem details, with `code` for programs and `traceId` for support:
 
 ```json
@@ -22,7 +22,8 @@ Base path `/api/v1`. The generated document at `/openapi/v1.json` is authoritati
 - Lists return `{ "items": [], "page": 1, "pageSize": 25, "totalCount": 0 }`.
 - An update includes the `version` it was based on. A mismatch returns 409.
 - Creating tickets and comments accepts `Idempotency-Key`, and a bulk change requires it. A repeat returns the original response. The same key with a different body returns 422.
-- A resource the caller may not see returns 404.
+- A resource the caller may not see returns 404. The history of a ticket says that another one was linked, and leaves out its number if the caller may not see that ticket.
+- Every answer has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, a content security policy that allows nothing, and `Cache-Control: no-store`. Swagger, which exists in Development only, does without the last two.
 
 | Status | Used for |
 | --- | --- |

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import type { ManagedListQuery } from '@/components/managed/use-managed-list';
 import { pageOf } from '@/features/tickets/schemas/ticket.schemas';
 import { apiRequest } from '@/lib/api';

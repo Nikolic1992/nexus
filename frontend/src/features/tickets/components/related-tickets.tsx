@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { XIcon } from 'lucide-react';
 import { Link } from 'react-router';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { serverErrors, useAppForm } from '@/components/form/app-form';
 import { Form } from '@/components/form/form';
 import { Button } from '@/components/ui/button';

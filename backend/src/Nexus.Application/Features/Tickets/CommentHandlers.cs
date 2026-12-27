@@ -175,7 +175,10 @@ public sealed class ListHistoryHandler(IApplicationDbContext db, TicketViewerRea
             .TakePage(query)
             .ToListAsync(cancellationToken);
 
+        var hidden = await db.FindHiddenLinksAsync(viewer, items.SelectMany(i => i.Changes), cancellationToken);
+
         return new PagedResult<TicketHistoryItem>(
-            items, query.Page, query.PageSize, await history.CountAsync(cancellationToken));
+            [.. items.Select(i => i with { Changes = [.. i.Changes.Where(c => !hidden.Contains(c))] })],
+            query.Page, query.PageSize, await history.CountAsync(cancellationToken));
     }
 }

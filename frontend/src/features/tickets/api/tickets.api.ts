@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { personSchema } from '@/features/directory/schemas/directory.schemas';
 import { apiDownload, apiRequest } from '@/lib/api';
 import type { TicketCriteria, TicketListQuery } from '../list-search';

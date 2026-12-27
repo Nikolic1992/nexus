@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 const reference = z.object({ id: z.string(), name: z.string() });
 

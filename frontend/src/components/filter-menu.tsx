@@ -43,7 +43,10 @@ export function FilterMenu({ label, options, selected, onChange }: FilterMenuPro
           <ChevronDownIcon aria-hidden className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-80 min-w-48">
+      <DropdownMenuContent
+        align="start"
+        className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] min-w-48"
+      >
         {options.length === 0 && <DropdownMenuItem disabled>Nothing to choose from</DropdownMenuItem>}
         {options.map(({ value, label: text }) => (
           <DropdownMenuCheckboxItem

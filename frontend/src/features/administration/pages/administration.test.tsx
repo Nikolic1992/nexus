@@ -370,7 +370,7 @@ describe('Teams', () => {
       [`DELETE ${members}/${member.id}`]: () => Response.json({ ...team, members: 5 }),
     });
 
-    await press('People in Service Desk');
+    await press(/^\d+ people in Service Desk$/);
     await press('Remove Priya Nair');
     const question = within(await screen.findByRole('alertdialog'));
     expect(
@@ -388,7 +388,7 @@ describe('Teams', () => {
   it('show an agent who is in them, and nothing to change', async () => {
     open('/teams', { [`GET ${members}`]: () => page([member]) }, agent);
 
-    await press('People in Service Desk');
+    await press(/^\d+ people in Service Desk$/);
     const list = await dialog();
 
     expect(await list.findByText('Priya Nair')).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { problem, stubFetch } from '@/test/render-app';
 import { apiRequest, ApiError, connectAuthentication, NetworkError, setAccessToken } from '.';
 

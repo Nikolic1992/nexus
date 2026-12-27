@@ -94,13 +94,15 @@ const columnsFor = (onOpen: ((department: ManagedDepartment) => void) | undefine
   ]);
 
 function TeamsLink({ department }: { department: ManagedDepartment }) {
+  const text = `${counted(department.teams, 'team')}, ${counted(department.people, 'person', 'people')}`;
+
   return (
     <Link
       to={`/teams?department=${department.id}`}
-      aria-label={`Teams of ${department.name}`}
+      aria-label={`${text} in ${department.name}`}
       className="relative z-10 rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {counted(department.teams, 'team')}, {counted(department.people, 'person', 'people')}
+      {text}
     </Link>
   );
 }

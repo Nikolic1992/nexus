@@ -11,6 +11,9 @@ internal sealed record TicketTarget(Guid Id, Guid DepartmentId);
 
 internal static class TicketActivity
 {
+    /// <summary>The change in the history of a ticket that holds the number of another one.</summary>
+    public const string RelatedTicketField = "relatedTicket";
+
     public static async Task<TicketTarget> FindTargetAsync(
         this IApplicationDbContext db, TicketViewer viewer, Guid ticketId, CancellationToken cancellationToken) =>
         await db.Tickets
@@ -37,5 +40,32 @@ internal static class TicketActivity
         {
             throw Ticket.Closed();
         }
+    }
+
+    /// <summary>
+    /// Finds which of these changes name a ticket that the viewer cannot see. A number alone says that the
+    /// ticket exists, and with whose work it has to do.
+    /// </summary>
+    public static async Task<IReadOnlySet<TicketChange>> FindHiddenLinksAsync(
+        this IApplicationDbContext db, TicketViewer viewer, IEnumerable<TicketChange> changes, CancellationToken cancellationToken)
+    {
+        var links = changes.Where(c => c.Field == RelatedTicketField).ToHashSet();
+        if (links.Count == 0)
+        {
+            return links;
+        }
+
+        var numbers = links.Select(NumberIn).Distinct().ToList();
+        var visible = await db.Tickets
+            .VisibleTo(viewer)
+            .Where(t => numbers.Contains(t.Number))
+            .Select(t => t.Number)
+            .ToListAsync(cancellationToken);
+
+        links.RemoveWhere(link => visible.Contains(NumberIn(link)));
+        return links;
+
+        static long NumberIn(TicketChange link) =>
+            TicketNumber.TryParse(link.To ?? link.From ?? "", out var number) ? number : 0;
     }
 }

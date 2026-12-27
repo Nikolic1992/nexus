@@ -313,7 +313,7 @@ describe('Business hours', () => {
       },
     });
 
-    await press('Holidays of Office, 1');
+    await press('1 holiday, Office');
     const editor = await dialog();
     fireEvent.change(editor.getByLabelText('Day'), { target: { value: '2027-02-15' } });
     await userEvent.type(editor.getByRole('textbox', { name: 'Name' }), 'Statehood Day{Enter}');
@@ -356,7 +356,7 @@ describe('Workflow rules', () => {
     expect(row).toHaveTextContent('The team “Service Desk” is deactivated.');
     expect(row).toHaveTextContent('Off');
 
-    await press('Runs of Critical IT');
+    await press(/runs of Critical IT$/);
     const runs = await dialog();
     expect(await runs.findByRole('link', { name: 'Laptop does not start' })).toHaveAttribute(
       'href',

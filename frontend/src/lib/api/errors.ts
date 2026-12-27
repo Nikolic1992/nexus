@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 /** RFC 9457 body returned by every failing NEXUS endpoint. */
 const problemDetailsSchema = z.object({

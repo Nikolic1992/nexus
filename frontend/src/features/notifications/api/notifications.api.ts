@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { pageOf } from '@/features/tickets/schemas/ticket.schemas';
 import { apiRequest } from '@/lib/api';
 import { notificationSchema, preferencesSchema, unreadCountSchema } from '../schemas/notification.schemas';

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { readPreference, writePreference } from '@/lib/storage';
 
 export const MIN_COLUMN = 80;

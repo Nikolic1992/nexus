@@ -166,7 +166,10 @@ export function ArticleEditor({ article, departments, isForEverybody }: ArticleE
               consequence:
                 'It is gone for good, and links to it lead nowhere. To take it offline and keep it, save it as a draft.',
               confirmLabel: 'Delete article',
-              onDeleted: () => void navigate('/knowledge', withNotice(`“${base.title}” was deleted.`)),
+              onDeleted: () => {
+                form.reset();
+                void navigate('/knowledge', withNotice(`“${base.title}” was deleted.`));
+              },
             }
           }
         >
@@ -186,6 +189,7 @@ export function ArticleEditor({ article, departments, isForEverybody }: ArticleE
               pendingLabel="Saving…"
               size="sm"
             />
+            <form.LeaveGuard what="What you have changed" />
           </form.AppForm>
         </EditorFooter>
       </Form>

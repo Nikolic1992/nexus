@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { personSchema } from '@/features/directory/schemas/directory.schemas';
 import { slaKinds, ticketPriorities } from '@/features/tickets/schemas/ticket.schemas';
 

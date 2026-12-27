@@ -73,5 +73,14 @@ describe('Application shell', () => {
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to the start page' })).toHaveAttribute('href', '/');
+    // Still the application around it, so that every other page is one click away.
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+    expect(document.title).toBe('Page not found · NEXUS');
+  });
+
+  it('names the pages that are not in the navigation', async () => {
+    renderApp('/notifications');
+
+    expect(await screen.findByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Notifications');
   });
 });

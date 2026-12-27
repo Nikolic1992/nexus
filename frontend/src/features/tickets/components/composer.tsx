@@ -118,6 +118,7 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
             aria-keyshortcuts="Control+Enter Meta+Enter"
             className={cn(isInternal && 'bg-tone-warning text-tone-warning-surface hover:bg-tone-warning/90')}
           />
+          <form.LeaveGuard what={isInternal ? 'Your note' : 'Your reply'} hasMore={files.length > 0} />
         </form.AppForm>
       </div>
     </Form>

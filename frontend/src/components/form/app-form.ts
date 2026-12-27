@@ -1,6 +1,7 @@
 import { type AnyFormApi, createFormHook } from '@tanstack/react-form';
 import { ApiError } from '@/lib/api';
 import { fieldContext, formContext } from './form-context';
+import { LeaveGuard } from './leave-guard';
 import { SubmitButton } from './submit-button';
 import { TagsField } from './tags-field';
 import { PasswordField, SelectField, TextAreaField, TextField } from './text-field';
@@ -10,7 +11,7 @@ export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: { TextField, TextAreaField, SelectField, TagsField, PasswordField },
-  formComponents: { SubmitButton },
+  formComponents: { LeaveGuard, SubmitButton },
 });
 
 /** The server's messages in the shape that setErrorMap expects, so each appears next to its input. */

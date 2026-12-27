@@ -32,6 +32,9 @@ public sealed class OutboxTests(JobsDatabase database) : IClassFixture<JobsDatab
         var heard = new Listener();
         using var world = await TicketWorld.CreateAsync(factory);
         var admin = await world.AddAsync(Roles.Admin);
+        // The other tests of this class share the database, and may have been here first.
+        var earlier = await factory.WithDbAsync(db => db.OutboxMessages.Select(m => m.Id).ToListAsync(Cancellation));
+        await factory.DeliverAsync();
 
         for (var i = 0; i < 30; i++)
         {
@@ -46,9 +49,13 @@ public sealed class OutboxTests(JobsDatabase database) : IClassFixture<JobsDatab
         await SlaWorld.EventuallyAsync(async () => await WaitingAsync() == 0, "all messages");
 
         var (history, messages, audit) = await factory.WithDbAsync(async db => (
-            await db.TicketHistory.Select(h => h.Id).ToListAsync(Cancellation),
-            await db.OutboxMessages.ToListAsync(Cancellation),
-            await db.AuditLog.Where(a => a.EntityType == AuditEntities.Ticket).Select(a => a.Id).ToListAsync(Cancellation)));
+            await db.TicketHistory
+                .Where(h => db.Tickets.Any(t => t.Id == h.TicketId && t.OrganizationId == world.Organization.Id))
+                .Select(h => h.Id).ToListAsync(Cancellation),
+            await db.OutboxMessages.Where(m => !earlier.Contains(m.Id)).ToListAsync(Cancellation),
+            await db.AuditLog
+                .Where(a => a.EntityType == AuditEntities.Ticket && a.OrganizationId == world.Organization.Id)
+                .Select(a => a.Id).ToListAsync(Cancellation)));
         Assert.All(messages, m => Assert.Equal((0, null), (m.Attempts, m.LastError)));
         Assert.Equal(history.Order(), audit.Order());
         Assert.Equal(messages.Select(m => m.Id).Order(), heard.Messages.Select(m => m.Id).Order());

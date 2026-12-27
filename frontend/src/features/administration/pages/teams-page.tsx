@@ -98,14 +98,16 @@ const columnsFor = (open: Open, mayManage: boolean) =>
   ]);
 
 function MembersButton({ team, open }: { team: ManagedTeam; open: Open }) {
+  const people = counted(team.members, 'person', 'people');
+
   return (
     <CellButton
-      label={`People in ${team.name}`}
+      label={`${people} in ${team.name}`}
       onClick={() => {
         open('members', team);
       }}
     >
-      {counted(team.members, 'person', 'people')}
+      {people}
     </CellButton>
   );
 }

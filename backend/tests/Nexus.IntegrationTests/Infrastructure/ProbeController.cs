@@ -28,4 +28,8 @@ public sealed class ProbeController : ControllerBase
     [HttpGet("role")]
     [Authorize(Roles = Roles.Admin)]
     public IActionResult Role() => NoContent();
+
+    [HttpGet("failure")]
+    public IActionResult Failure() =>
+        throw new InvalidOperationException($"Only the log may know this: {HttpContext.Request.Path}");
 }

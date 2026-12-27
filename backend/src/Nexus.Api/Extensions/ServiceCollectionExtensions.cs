@@ -146,7 +146,8 @@ public static class ServiceCollectionExtensions
 
     private static void ConfigureJson(JsonSerializerOptions options)
     {
-        options.Converters.Add(new JsonStringEnumConverter());
+        // Names only: a number is not in the description of the API, and would pass even if it names nothing.
+        options.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
 
         // The web defaults also accept "5" for 5, which would document every number as "number or string".
         options.NumberHandling = JsonNumberHandling.Strict;

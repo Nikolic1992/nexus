@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push makes the run before it pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: nexus
+          # Lives as long as this job, and nobody outside of it can reach the database.
+          POSTGRES_PASSWORD: only-for-this-run
+          POSTGRES_DB: nexus
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U nexus -d nexus"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    # The integration tests read these, and create and drop their own databases. Everything else that the API
+    # needs, they make up themselves.
+    env:
+      ConnectionStrings__Database: Host=127.0.0.1;Port=5432;Database=nexus;Username=nexus;Password=only-for-this-run
+      ConnectionStrings__Redis: 127.0.0.1:6379
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet restore backend/Nexus.sln
+      - run: dotnet format backend/Nexus.sln --verify-no-changes --no-restore
+      - run: dotnet build backend/Nexus.sln -c Release --no-restore
+      - run: dotnet test --project backend/tests/Nexus.UnitTests -c Release --no-build
+      - run: dotnet test --project backend/tests/Nexus.IntegrationTests -c Release --no-build
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high

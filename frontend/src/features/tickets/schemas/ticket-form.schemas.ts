@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { ticketPriorities } from './ticket.schemas';
 
 // These match the limits on the server, which has the final word.

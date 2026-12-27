@@ -205,6 +205,13 @@ public sealed class SlaManagementTests(NexusApiFactory factory)
             await RefusedAsync(admin, path, body, field);
         }
 
+        // Not understood at all: without this, the first would mean all of Sunday, and the second whichever day has that number.
+        foreach (var period in new object[] { new { }, new { day = 1, opensAt = "09:00:00", closesAt = "17:00:00" } })
+        {
+            await admin.Browser.RefusedAsync(
+                HttpStatusCode.BadRequest, HttpMethod.Post, Hours, new { name = "Unclear", periods = new[] { period } });
+        }
+
         foreach (var path in new[] { Hours, Policies, Rules })
         {
             await admin.Browser.RefusedAsync(HttpStatusCode.BadRequest, HttpMethod.Get, $"{path}?sort=organizationId");

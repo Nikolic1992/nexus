@@ -1,4 +1,4 @@
-import type { z } from 'zod';
+import type { z } from '@/lib/zod';
 import { getAccessToken, replaceAccessToken, reportSessionEnded } from './authentication';
 import { ApiError, ContractError, NetworkError } from './errors';
 

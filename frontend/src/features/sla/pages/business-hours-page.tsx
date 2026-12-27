@@ -83,15 +83,16 @@ const columnsFor = (open: Open) =>
 
 function HolidaysButton({ hours, open }: { hours: BusinessHours; open: Open }) {
   const count = hours.holidays.length;
+  const text = count === 0 ? 'Add holidays' : `${count} ${count === 1 ? 'holiday' : 'holidays'}`;
 
   return (
     <CellButton
-      label={`Holidays of ${hours.name}, ${count}`}
+      label={`${text}, ${hours.name}`}
       onClick={() => {
         open('holidays', hours);
       }}
     >
-      {count === 0 ? 'Add holidays' : `${count} ${count === 1 ? 'holiday' : 'holidays'}`}
+      {text}
     </CellButton>
   );
 }

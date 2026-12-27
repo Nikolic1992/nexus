@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { readPreference, writePreference } from '@/lib/storage';
 import { Breadcrumbs } from './breadcrumbs';
+import { PageAnnouncer } from './page-announcer';
 import { SidebarContent } from './sidebar';
 import { ThemeMenu } from './theme-menu';
+import { usePageChange } from './use-page-change';
 
 const COLLAPSED_KEY = 'nexus.sidebar-collapsed';
 
@@ -22,6 +24,7 @@ interface AppShellProps {
 export function AppShell({ permissions, search, notifications, accountMenu }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(() => readPreference(COLLAPSED_KEY) === 'true');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const main = usePageChange();
 
   useEffect(() => {
     writePreference(COLLAPSED_KEY, String(collapsed));
@@ -105,9 +108,10 @@ export function AppShell({ permissions, search, notifications, accountMenu }: Ap
         </header>
 
         {/* Relative, or text that is only for screen readers would lengthen the page around this area. */}
-        <main id="main" tabIndex={-1} className="relative flex-1 overflow-y-auto outline-none">
+        <main ref={main} id="main" tabIndex={-1} className="relative flex-1 overflow-y-auto outline-none">
           <Outlet />
         </main>
+        <PageAnnouncer />
       </div>
     </div>
   );

@@ -57,9 +57,9 @@ public sealed class AttachmentsController : ControllerBase
     {
         var file = await handler.HandleAsync(User.GetUserId(), id, cancellationToken);
 
-        // Browsers must neither guess another type nor open the file as a page of this site.
-        Response.Headers.XContentTypeOptions = "nosniff";
         Response.Headers.CacheControl = "private, no-store";
+
+        // With its name it is a download, which a browser never opens as a page of this site.
         return File(file.Content, file.ContentType, file.FileName);
     }
 }

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import { articleStates } from './article.schemas';
 
 // These match the limits on the server, which has the final word.

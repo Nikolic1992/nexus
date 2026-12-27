@@ -156,8 +156,8 @@ public sealed class RelatedTicketHandler(
         {
             var number = TicketNumber.Format(about.Number);
             var change = action == TicketAction.RelatedTicketAdded
-                ? new TicketChange("relatedTicket", null, number)
-                : new TicketChange("relatedTicket", number, null);
+                ? new TicketChange(TicketActivity.RelatedTicketField, null, number)
+                : new TicketChange(TicketActivity.RelatedTicketField, number, null);
             return TicketHistoryEntry.Create(on.Id, actorId, action, now, [change], isInternal: true);
         }
     }

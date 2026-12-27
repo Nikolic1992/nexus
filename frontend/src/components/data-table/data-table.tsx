@@ -48,6 +48,8 @@ export function DataTable<TRow extends RowData>({
 }: DataTableProps<TRow>) {
   const { table, containerRef, selection } = model;
   const { rows } = table.getRowModel();
+  const hasControls =
+    Boolean(selection) || table.getVisibleLeafColumns().some((column) => column.getCanSort());
 
   return (
     <div ref={containerRef}>
@@ -67,7 +69,11 @@ export function DataTable<TRow extends RowData>({
             query.isPlaceholderData && 'opacity-60',
           )}
         >
-          <div className="overflow-x-auto">
+          <div
+            className="overflow-x-auto rounded-t-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            // A wide table needs something that takes the focus, or the keyboard cannot scroll it sideways.
+            {...(!hasControls && { role: 'region', 'aria-label': label, tabIndex: 0 })}
+          >
             <Table model={model} label={label} rowLabel={rowLabel} />
           </div>
           {pagination}

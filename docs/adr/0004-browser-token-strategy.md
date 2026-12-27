@@ -1,6 +1,6 @@
 # 0004. Access token in memory, refresh token in a cookie, one origin
 
-**Status:** accepted and implemented, December 2026. The grace period and the `Sec-Fetch-Site` check were added during implementation.
+**Status:** accepted and implemented, December 2026. The grace period and the `Sec-Fetch-Site` check were added during implementation, the content security policy in Phase 9.
 
 ## Context
 
@@ -25,6 +25,6 @@ Scripts cannot read the refresh token, and business endpoints ignore cookies, so
 ## Consequences
 
 - Reloading the page loses the access token, so the app starts with a silent refresh.
-- Cross-site scripting can still act as the user while the page is open. A content security policy is therefore part of Phase 9.
+- Cross-site scripting can still act as the user while the page is open. A content security policy therefore keeps foreign and inline scripts from running at all. It is written into the built page, so it does not depend on how the site is hosted. Only `frame-ancestors` needs a header from the web server.
 - Two tabs refreshing together would look like token theft. The frontend serialises refreshes with the Web Locks API.
 - A JWT cannot be recalled. Permissions are therefore read on the server for each request and are not stored in the token. An ordinary sign-out revokes the refresh token only, so a copied access token would keep working for up to 10 minutes.

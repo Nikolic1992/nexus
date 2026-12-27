@@ -14,7 +14,7 @@
 | 7 ✅ | Outbox dispatcher, audit log, clean-up, caching, query tuning | Targets [measured](performance.md) on 100,000 tickets; tests cover crashes, broken messages, two instances and a cache outage |
 | 8 ✅ | Notifications, administration of people, roles, departments, teams and categories, reports | A retried event never notifies twice; nobody can give more access than they hold, tested for every role; a changed role applies with the next request |
 | 8b ✅ | Knowledge Base | Tests cover what each role can do; a draft never reaches a reader; text that tries to run scripts is shown as text in a real browser; suggestions never hold up a ticket |
-| 9 | Security, accessibility and performance review; CI | Checklist closed |
+| 9 ✅ | Security, accessibility and performance review; CI | Every endpoint tested with every role; every page checked with axe in both themes; the content security policy works in the built app; a fresh copy runs by following only the README |
 
 **One change to the original order.** The spec puts concurrency, idempotency, audit and outbox in Phase 7. Each affects the ticket table and every ticket command, so adding them later would mean rewriting Phase 3. They are built with the first ticket command instead. Phase 7 added the dispatcher, the audit log, measurement and tuning.
 
@@ -46,6 +46,7 @@
 | Someone can keep an account locked by repeatedly failing to sign in | Accepted price of a lockout that also stops distributed guessing | If it is abused |
 | Rate limits are counted per API instance | A shared counter would make sign-in depend on Redis | If more than a few instances run |
 | Administrators cannot create accounts, change names or email addresses, or end the sessions of somebody without deactivating them | People register themselves, and nobody asked for the rest. Deactivating and activating again ends all sessions, but also gives the open tickets of that person back | When it is asked for |
+| Text that was not sent is lost when the session ends meanwhile | Keeping it would leave a copy in the browser of a shared computer | When it happens to someone |
 | A request that read somebody's access just before it changed can keep the old one in the cache for up to a minute | Redis is optional, so a change cannot wait for it | Not planned |
 
 ## Known limits of tickets
@@ -55,7 +56,7 @@
 | Search covers number, subject and description, not comments. It matches word beginnings and knows no word forms | Finding a ticket through an internal note would reveal the note. Word forms depend on the language of each ticket | When someone needs it |
 | An attachment or comment cannot be edited or removed | Not in the requirements. Deleting the ticket hides both | When it is asked for |
 | Two simultaneous uploads can exceed 50 files by one or two | The limit guards against abuse, so it is not worth a lock | Not planned |
-| Files are not scanned for viruses | Needs a scanning service | Phase 9 decides |
+| Files are not scanned for viruses | Needs a scanning service. Until then, the type is checked by content, programs and web pages are refused, and a file is only ever downloaded, never opened as a page | Before people outside the organisation may send files |
 
 ## Known limits of lists, bulk changes and exports
 
@@ -112,7 +113,7 @@
 | Search and suggestions match word beginnings and know no word forms. "Printing" does not find "printer" | As in tickets: word forms depend on the language | When someone needs it |
 | Words that say nothing are left out of a subject in English only | In another language a suggestion is less exact, and nothing breaks | When the interface has other languages |
 | Suggestions look at the titles of articles only | In long texts almost every word occurs somewhere | When good articles are not found |
-| Leaving the editor by a link loses what was not saved | As in every other form | When it happens to someone |
+| Text made only to be slow can hold up the browser of whoever opens it for a few seconds: 20,000 characters of nothing but list marks take about 3 | Only staff with permission to write articles could do it, and the text then appears without formatting. No simple rule finds every such text | When outsiders may write articles |
 
 ## Known limits of the dashboard and reports
 

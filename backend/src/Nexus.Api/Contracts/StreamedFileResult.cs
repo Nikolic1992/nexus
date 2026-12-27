@@ -21,7 +21,6 @@ public sealed class StreamedFileResult(TicketExport file) : IActionResult
 
         response.ContentType = $"{Csv}; charset=utf-8";
         response.Headers.ContentDisposition = disposition.ToString();
-        response.Headers.XContentTypeOptions = "nosniff";
         response.Headers.CacheControl = "private, no-store";
 
         return file.WriteAsync(response.Body, context.HttpContext.RequestAborted);

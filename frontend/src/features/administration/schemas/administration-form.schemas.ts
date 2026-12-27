@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 // These match the limits on the server, which has the final word.
 export const NAME_MAX_LENGTH = 80;
